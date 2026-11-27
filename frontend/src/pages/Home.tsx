@@ -35,7 +35,8 @@ export default function Home() {
   return (
     <>
       <section className="hero">
-        <h1>Which topics will your exam ask?</h1>
+        <div className="eyebrow">Previous year question analysis</div>
+        <h1>Know what your exam will ask.</h1>
         <p>
           Upload previous year question papers. PYQ Lens reads every question, groups them by topic, and shows
           what comes up most, what's rising, what repeats word for word, and what's overdue.
@@ -44,7 +45,7 @@ export default function Home() {
 
       {error && <div className="alert error">{error}</div>}
 
-      <div className="row space-between wrap gap">
+      <div className="toolbar">
         <input
           className="search"
           placeholder="Search subjects…"
@@ -91,11 +92,17 @@ export default function Home() {
       <div className="grid">
         {shown.map((s) => (
           <a key={s.id} className="card subject-card" href={`#/s/${s.id}`}>
+            <div className="eyebrow">{s.code || 'Subject'}</div>
             <div className="subject-name">{s.name}</div>
-            {s.code && <div className="muted small">{s.code}</div>}
             <div className="subject-meta">
-              <span>{s.paper_count} papers</span>
-              <span>{s.question_count} questions</span>
+              <div>
+                <strong>{s.paper_count}</strong>
+                <span>Papers</span>
+              </div>
+              <div>
+                <strong>{s.question_count}</strong>
+                <span>Questions</span>
+              </div>
             </div>
           </a>
         ))}

@@ -63,7 +63,7 @@ export default function SubjectPage({ subjectId, tab }: { subjectId: number; tab
     <>
       <div className="subject-head">
         <div>
-          <a href="#/" className="muted small">
+          <a href="#/" className="back">
             ← All subjects
           </a>
           <h1>

@@ -35,17 +35,22 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
       )}
 
       <section className="card">
-        <h2>Study these first</h2>
-        <p className="muted small">
-          Ranked by how many papers ask it, how many marks it carries, and how recently it was asked.
-        </p>
+        <div className="section-head">
+          <div>
+            <h2>Study these first</h2>
+            <p className="muted small">Ranked by how many papers ask it, the marks it carries, and how recently it was asked.</p>
+          </div>
+          <a href={`#/s/${subjectId}/topics`} className="small">
+            All topics →
+          </a>
+        </div>
         <ol className="rank">
           {studyFirst.map((t, i) => (
             <li key={t.name}>
-              <span className="rank-n">{i + 1}</span>
+              <span className="rank-n">{String(i + 1).padStart(2, '0')}</span>
               <div className="rank-body">
-                <div className="row space-between wrap">
-                  <strong>{t.name}</strong>
+                <div className="row space-between wrap gap">
+                  <span className="rank-title">{t.name}</span>
                   <TopicBadges topic={t} total={n} />
                 </div>
                 <Bar value={t.marks_share} max={maxShare} />
@@ -57,22 +62,23 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
             </li>
           ))}
         </ol>
-        <a href={`#/s/${subjectId}/topics`} className="small">
-          See all topics →
-        </a>
       </section>
 
       <div className="two-col">
         <section className="card">
-          <h2>Likely due this time</h2>
-          <p className="muted small">Asked in most papers, but missing from the latest one.</p>
+          <div className="section-head">
+            <div>
+              <h2>Likely due this time</h2>
+              <p className="muted small">Asked in most papers, but missing from the latest one.</p>
+            </div>
+          </div>
           {due.length ? (
             <ul className="plain">
               {due.map((t) => (
                 <li key={t.name}>
-                  <strong>{t.name}</strong>{' '}
+                  <strong>{t.name}</strong>
                   <span className="muted small">
-                    in {t.papers_appeared}/{n} papers, last in {t.last_seen_label}
+                    {t.papers_appeared}/{n} papers · last {t.last_seen_label}
                   </span>
                 </li>
               ))}
@@ -83,13 +89,18 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
         </section>
 
         <section className="card">
-          <h2>Rising topics</h2>
-          <p className="muted small">Showing up more in recent papers than older ones.</p>
+          <div className="section-head">
+            <div>
+              <h2>Rising topics</h2>
+              <p className="muted small">Showing up more in recent papers than older ones.</p>
+            </div>
+          </div>
           {rising.length ? (
             <ul className="plain">
               {rising.map((t) => (
                 <li key={t.name}>
-                  <strong>{t.name}</strong> <span className="muted small">in {t.papers_appeared}/{n} papers</span>
+                  <strong>{t.name}</strong>
+                  <span className="muted small">{t.papers_appeared}/{n} papers</span>
                 </li>
               ))}
             </ul>
@@ -102,12 +113,14 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
       <div className="two-col">
         {analysis.units.length > 0 && (
           <section className="card">
-            <h2>Marks by unit</h2>
+            <div className="section-head">
+              <h2>Marks by unit</h2>
+            </div>
             {analysis.units.map((u) => (
               <div key={u.name} className="unit-row">
                 <div className="row space-between">
                   <span>{u.name}</span>
-                  <span className="muted small">{pct(u.marks_share)}</span>
+                  <span className="figure">{pct(u.marks_share)}</span>
                 </div>
                 <Bar value={u.marks_share} max={analysis.units[0].marks_share} />
               </div>
@@ -115,13 +128,15 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
           </section>
         )}
         <section className="card">
-          <h2>Kinds of questions</h2>
+          <div className="section-head">
+            <h2>Kinds of questions</h2>
+          </div>
           {Object.entries(analysis.types).map(([type, count]) => (
             <div key={type} className="unit-row">
               <div className="row space-between">
                 <span>{type}</span>
-                <span className="muted small">
-                  {count} ({pct(count / typeTotal)})
+                <span className="figure">
+                  {pct(count / typeTotal)} <span className="muted small">({count})</span>
                 </span>
               </div>
               <Bar value={count} max={Math.max(...Object.values(analysis.types))} />
@@ -132,8 +147,12 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
 
       {never.length > 0 && (
         <section className="card">
-          <h2>Never asked so far</h2>
-          <p className="muted small">In your syllabus but not in any uploaded paper. Low priority, not zero.</p>
+          <div className="section-head">
+            <div>
+              <h2>Never asked so far</h2>
+              <p className="muted small">In your syllabus but not in any uploaded paper. Low priority, not zero.</p>
+            </div>
+          </div>
           <div className="chips">
             {never.map((t) => (
               <span key={t.name} className="chip">
@@ -156,9 +175,9 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
 
 function Stat({ value, label }: { value: number | string; label: string }) {
   return (
-    <div className="stat card">
+    <div className="stat">
       <div className="stat-value">{value}</div>
-      <div className="muted small">{label}</div>
+      <div className="eyebrow">{label}</div>
     </div>
   )
 }

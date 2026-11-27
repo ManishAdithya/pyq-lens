@@ -31,14 +31,14 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <a className="brand" href="#/">
-          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="var(--accent)" />
-            <circle cx="14" cy="14" r="7" fill="none" stroke="#fff" strokeWidth="3" />
-            <path d="M19 19l6 6" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+          <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+            <rect width="32" height="32" rx="5" fill="var(--ink)" />
+            <circle cx="14" cy="14" r="6.5" fill="none" stroke="#fff" strokeWidth="3" />
+            <path d="M19 19l6 6" stroke="#fff" strokeWidth="3" strokeLinecap="square" />
           </svg>
           PYQ Lens
         </a>
-        <span className="tagline">See what your exams keep asking</span>
+        <span className="tagline">Past paper analysis</span>
       </header>
       <main className="container">
         {route.subjectId === null ? (
@@ -48,7 +48,8 @@ export default function App() {
         )}
       </main>
       <footer className="footer">
-        Patterns from past papers are a guide, not a guarantee. Cover the whole syllabus.
+        <span>PYQ Lens</span>
+        <span>Patterns from past papers are a guide, not a guarantee. Cover the whole syllabus.</span>
       </footer>
     </div>
   )

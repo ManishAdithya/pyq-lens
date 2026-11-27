@@ -69,11 +69,11 @@ export default function Topics({ analysis }: { analysis: Analysis }) {
                         <TopicBadges topic={t} total={n} />
                       </div>
                     </td>
-                    <td>
+                    <td className="num">
                       {t.papers_appeared}/{n}
                     </td>
-                    <td>{t.count}</td>
-                    <td>{pct(t.marks_share)}</td>
+                    <td className="num">{t.count}</td>
+                    <td className="num">{pct(t.marks_share)}</td>
                     <td>
                       <PriorityDots topic={t} />
                     </td>
@@ -130,7 +130,7 @@ function Heatmap({ analysis, topics }: { analysis: Analysis; topics: TopicStat[]
   const max = Math.max(1, ...topics.flatMap((t) => t.marks_per_paper))
   return (
     <div className="card table-wrap">
-      <p className="muted small">Marks asked from each topic in each paper. Darker means more marks.</p>
+      <p className="muted small">Marks asked from each topic in each paper. A stronger shade means more marks.</p>
       <table className="heatmap">
         <thead>
           <tr>
@@ -149,8 +149,8 @@ function Heatmap({ analysis, topics }: { analysis: Analysis; topics: TopicStat[]
               {t.marks_per_paper.map((m, i) => (
                 <td
                   key={i}
-                  className="hm-cell"
-                  style={{ ['--v' as string]: m / max, color: m / max > 0.55 ? '#fff' : undefined }}
+                  className={m / max > 0.5 ? 'hm-cell strong' : 'hm-cell'}
+                  style={{ ['--v' as string]: m / max }}
                   title={`${t.name}, ${analysis.papers[i].label}: ${t.per_paper[i]} question(s), ${m} marks`}
                 >
                   {m > 0 ? m : ''}
