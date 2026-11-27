@@ -1,5 +1,5 @@
 import type { Analysis } from '../types'
-import { Bar, TopicBadges, pct } from './common'
+import { Bar, Donut, SERIES, Spark, TopicBadges, pct } from './common'
 
 export default function Overview({ analysis, subjectId }: { analysis: Analysis; subjectId: number }) {
   const n = analysis.paper_count
@@ -8,21 +8,29 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
   const due = real.filter((t) => t.due)
   const rising = real.filter((t) => t.trend === 'rising')
   const never = analysis.topics.filter((t) => t.count === 0)
-  const years = analysis.papers.map((p) => p.year)
   const maxShare = Math.max(...studyFirst.map((t) => t.marks_share), 0.0001)
-  const typeTotal = Object.values(analysis.types).reduce((a, b) => a + b, 0)
+  const types = Object.entries(analysis.types).map(([label, value]) => ({ label, value }))
+  const typeTotal = types.reduce((a, t) => a + t.value, 0) || 1
   const unmatched = analysis.topics.find((t) => t.name.startsWith('Other'))
+  const labels = analysis.papers.map((p) => p.label || String(p.year))
+  const everyPaper = real.filter((t) => t.papers_appeared === n).length
+  const top3Share = real.slice(0, 3).reduce((a, t) => a + t.marks_share, 0)
+  const biggestRepeat = analysis.repeats[0]
 
   return (
-    <div className="stack">
-      <div className="stats">
-        <Stat value={n} label="papers analysed" />
-        <Stat value={years.length ? `${Math.min(...years)}–${Math.max(...years)}` : '–'} label="years covered" />
-        <Stat value={analysis.question_count} label="questions read" />
-        <Stat value={analysis.repeats.length} label="repeated questions" />
+    <div className="stack-lg">
+      <div className="kpis">
+        <Kpi value={real.length} label="Topics found" sub={`across ${n} papers`} />
+        <Kpi value={everyPaper} label="Asked every paper" sub="the safest bets" />
+        <Kpi value={pct(top3Share)} label="Marks from top 3" sub="of all marks asked" />
+        <Kpi
+          value={analysis.repeats.length}
+          label="Repeated questions"
+          sub={biggestRepeat ? `top one asked ${biggestRepeat.times}×` : 'none yet'}
+        />
       </div>
 
-      {n < 3 && (
+      {n < 4 && (
         <div className="alert warn">
           Only {n} paper{n === 1 ? '' : 's'} so far. Patterns get reliable from about 4–5 papers, so add more years if you can.
         </div>
@@ -34,150 +42,166 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
         </div>
       )}
 
-      <section className="card">
-        <div className="section-head">
-          <div>
-            <h2>Study these first</h2>
-            <p className="muted small">Ranked by how many papers ask it, the marks it carries, and how recently it was asked.</p>
+      <div className="dash-grid">
+        <section className="panel span-2">
+          <div className="panel-head">
+            <div>
+              <h2>Study these first</h2>
+              <p>Ranked by how many papers ask it, the marks it carries, and how recently it was asked.</p>
+            </div>
+            <a href={`#/s/${subjectId}/topics`} className="small-link">
+              All topics →
+            </a>
           </div>
-          <a href={`#/s/${subjectId}/topics`} className="small">
-            All topics →
-          </a>
-        </div>
-        <ol className="rank">
-          {studyFirst.map((t, i) => (
-            <li key={t.name}>
-              <span className="rank-n">{String(i + 1).padStart(2, '0')}</span>
-              <div className="rank-body">
-                <div className="row space-between wrap gap">
-                  <span className="rank-title">{t.name}</span>
-                  <TopicBadges topic={t} total={n} />
+          <ol className="rank">
+            {studyFirst.map((t, i) => (
+              <li key={t.name}>
+                <span className="rank-n">{String(i + 1).padStart(2, '0')}</span>
+                <div className="rank-body">
+                  <div className="rank-top">
+                    <span className="rank-title">{t.name}</span>
+                    <TopicBadges topic={t} total={n} />
+                  </div>
+                  <Bar value={t.marks_share} max={maxShare} />
+                  <div className="rank-meta">
+                    <span>
+                      <b>{t.papers_appeared}</b>/{n} papers
+                    </span>
+                    <span>
+                      <b>{pct(t.marks_share)}</b> of marks
+                    </span>
+                    <span>
+                      <b>{t.count}</b> question{t.count === 1 ? '' : 's'}
+                    </span>
+                    {t.unit && <span className="unit">{t.unit}</span>}
+                  </div>
                 </div>
-                <Bar value={t.marks_share} max={maxShare} />
-                <div className="muted small">
-                  In {t.papers_appeared} of {n} papers · {t.count} question{t.count === 1 ? '' : 's'} · {pct(t.marks_share)} of
-                  marks{t.unit ? ` · ${t.unit}` : ''}
-                </div>
+                <Spark values={t.marks_per_paper} labels={labels} />
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <div className="stack">
+          <section className="panel accent-due">
+            <div className="panel-head">
+              <div>
+                <h2>Likely due</h2>
+                <p>Usually asked, but missing from the latest paper.</p>
               </div>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <div className="two-col">
-        <section className="card">
-          <div className="section-head">
-            <div>
-              <h2>Likely due this time</h2>
-              <p className="muted small">Asked in most papers, but missing from the latest one.</p>
             </div>
-          </div>
-          {due.length ? (
-            <ul className="plain">
-              {due.map((t) => (
-                <li key={t.name}>
-                  <strong>{t.name}</strong>
-                  <span className="muted small">
-                    {t.papers_appeared}/{n} papers · last {t.last_seen_label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">Nothing stands out. The latest paper covered all the regular topics.</p>
-          )}
-        </section>
+            {due.length ? (
+              <ul className="mini-list">
+                {due.map((t) => (
+                  <li key={t.name}>
+                    <strong>{t.name}</strong>
+                    <span>
+                      {t.papers_appeared}/{n} papers · last {t.last_seen_label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">Nothing stands out. The latest paper covered all the regular topics.</p>
+            )}
+          </section>
 
-        <section className="card">
-          <div className="section-head">
-            <div>
-              <h2>Rising topics</h2>
-              <p className="muted small">Showing up more in recent papers than older ones.</p>
+          <section className="panel accent-rise">
+            <div className="panel-head">
+              <div>
+                <h2>Rising</h2>
+                <p>More frequent in recent papers.</p>
+              </div>
             </div>
-          </div>
-          {rising.length ? (
-            <ul className="plain">
-              {rising.map((t) => (
-                <li key={t.name}>
-                  <strong>{t.name}</strong>
-                  <span className="muted small">{t.papers_appeared}/{n} papers</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No clear risers yet.</p>
-          )}
-        </section>
+            {rising.length ? (
+              <ul className="mini-list">
+                {rising.map((t) => (
+                  <li key={t.name}>
+                    <strong>{t.name}</strong>
+                    <span>{t.papers_appeared}/{n} papers</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">No clear risers yet.</p>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Kinds of questions</h2>
+            </div>
+            <div className="donut-wrap">
+              <Donut parts={types} />
+              <ul className="legend">
+                {types.map((t, i) => (
+                  <li key={t.label}>
+                    <span className="swatch" style={{ background: SERIES[i % SERIES.length] }} />
+                    <span className="legend-label">{t.label}</span>
+                    <span className="legend-value">{pct(t.value / typeTotal)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        </div>
       </div>
 
-      <div className="two-col">
+      <div className="dash-grid">
         {analysis.units.length > 0 && (
-          <section className="card">
-            <div className="section-head">
-              <h2>Marks by unit</h2>
-            </div>
-            {analysis.units.map((u) => (
-              <div key={u.name} className="unit-row">
-                <div className="row space-between">
-                  <span>{u.name}</span>
-                  <span className="figure">{pct(u.marks_share)}</span>
-                </div>
-                <Bar value={u.marks_share} max={analysis.units[0].marks_share} />
+          <section className="panel span-2">
+            <div className="panel-head">
+              <div>
+                <h2>Marks by unit</h2>
+                <p>Where the marks have come from across all papers.</p>
               </div>
-            ))}
+            </div>
+            <div className="units">
+              {analysis.units.map((u) => (
+                <div key={u.name} className="unit-row">
+                  <span className="unit-name">{u.name}</span>
+                  <Bar value={u.marks_share} max={analysis.units[0].marks_share} />
+                  <span className="unit-value">{pct(u.marks_share)}</span>
+                </div>
+              ))}
+            </div>
           </section>
         )}
-        <section className="card">
-          <div className="section-head">
-            <h2>Kinds of questions</h2>
-          </div>
-          {Object.entries(analysis.types).map(([type, count]) => (
-            <div key={type} className="unit-row">
-              <div className="row space-between">
-                <span>{type}</span>
-                <span className="figure">
-                  {pct(count / typeTotal)} <span className="muted small">({count})</span>
-                </span>
+        {never.length > 0 && (
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>Never asked</h2>
+                <p>In your syllabus, not in any paper yet.</p>
               </div>
-              <Bar value={count} max={Math.max(...Object.values(analysis.types))} />
             </div>
-          ))}
-        </section>
+            <div className="chips">
+              {never.map((t) => (
+                <span key={t.name} className="chip">
+                  {t.name}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
-
-      {never.length > 0 && (
-        <section className="card">
-          <div className="section-head">
-            <div>
-              <h2>Never asked so far</h2>
-              <p className="muted small">In your syllabus but not in any uploaded paper. Low priority, not zero.</p>
-            </div>
-          </div>
-          <div className="chips">
-            {never.map((t) => (
-              <span key={t.name} className="chip">
-                {t.name}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
 
       {unmatched && unmatched.count > 0 && (
         <p className="muted small">
           {unmatched.count} question{unmatched.count === 1 ? '' : 's'} didn't match any syllabus topic. Adding keywords to your
-          syllabus topics helps (see the Syllabus tab).
+          syllabus topics helps.
         </p>
       )}
     </div>
   )
 }
 
-function Stat({ value, label }: { value: number | string; label: string }) {
+function Kpi({ value, label, sub }: { value: number | string; label: string; sub: string }) {
   return (
-    <div className="stat">
-      <div className="stat-value">{value}</div>
-      <div className="eyebrow">{label}</div>
+    <div className="kpi">
+      <span className="kpi-label">{label}</span>
+      <strong className="kpi-value">{value}</strong>
+      <span className="kpi-sub">{sub}</span>
     </div>
   )
 }

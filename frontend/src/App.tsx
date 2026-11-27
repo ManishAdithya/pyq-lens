@@ -1,14 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { api } from './api'
+import Icon, { Logo } from './components/Icon'
+import Sidebar from './components/Sidebar'
 import Home from './pages/Home'
 import SubjectPage from './pages/SubjectPage'
+import type { Subject } from './types'
 
-// Tiny hash router: "#/" is home, "#/s/3/topics" is subject 3's Topics tab.
-function parseHash(): { subjectId: number | null; tab: string } {
+export const SECTIONS = [
+  { id: 'overview', label: 'Overview', icon: 'overview' },
+  { id: 'topics', label: 'Topics', icon: 'topics' },
+  { id: 'repeats', label: 'Repeated questions', icon: 'repeats' },
+  { id: 'papers', label: 'Papers', icon: 'papers' },
+  { id: 'syllabus', label: 'Syllabus', icon: 'syllabus' },
+] as const
+
+interface Route {
+  subjectId: number | null
+  section: string
+  create: boolean
+}
+
+// Tiny hash router: "#/" home, "#/new" home with the create form open,
+// "#/s/3/topics" subject 3's Topics section.
+function parseHash(): Route {
   const parts = window.location.hash.replace(/^#\/?/, '').split('/')
   if (parts[0] === 's' && /^\d+$/.test(parts[1] ?? '')) {
-    return { subjectId: Number(parts[1]), tab: parts[2] || 'overview' }
+    const section = SECTIONS.some((s) => s.id === parts[2]) ? parts[2] : 'overview'
+    return { subjectId: Number(parts[1]), section, create: false }
   }
-  return { subjectId: null, tab: '' }
+  return { subjectId: null, section: '', create: parts[0] === 'new' }
 }
 
 export function navigate(path: string) {
@@ -17,10 +37,27 @@ export function navigate(path: string) {
 
 export default function App() {
   const [route, setRoute] = useState(parseHash)
+  const [subjects, setSubjects] = useState<Subject[] | null>(null)
+  const [error, setError] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const refreshSubjects = useCallback(async () => {
+    try {
+      setSubjects(await api.subjects())
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshSubjects()
+  }, [refreshSubjects])
 
   useEffect(() => {
     const onChange = () => {
       setRoute(parseHash())
+      setMenuOpen(false)
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', onChange)
@@ -28,29 +65,36 @@ export default function App() {
   }, [])
 
   return (
-    <div className="app">
-      <header className="topbar">
+    <div className={menuOpen ? 'shell menu-open' : 'shell'}>
+      <header className="mobile-bar">
         <a className="brand" href="#/">
-          <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
-            <rect width="32" height="32" rx="5" fill="var(--ink)" />
-            <circle cx="14" cy="14" r="6.5" fill="none" stroke="#fff" strokeWidth="3" />
-            <path d="M19 19l6 6" stroke="#fff" strokeWidth="3" strokeLinecap="square" />
-          </svg>
-          PYQ Lens
+          <Logo size={24} />
+          <span>PYQ Lens</span>
         </a>
-        <span className="tagline">Past paper analysis</span>
+        <button className="icon-btn" onClick={() => setMenuOpen((x) => !x)} aria-label="Menu" aria-expanded={menuOpen}>
+          <Icon name={menuOpen ? 'close' : 'menu'} />
+        </button>
       </header>
-      <main className="container">
-        {route.subjectId === null ? (
-          <Home />
-        ) : (
-          <SubjectPage key={route.subjectId} subjectId={route.subjectId} tab={route.tab} />
-        )}
+
+      <Sidebar subjects={subjects} activeId={route.subjectId} section={route.section} />
+      <div className="scrim" onClick={() => setMenuOpen(false)} />
+
+      <main className="main">
+        <div className="main-inner">
+          {error && <div className="alert error">{error}</div>}
+          {route.subjectId === null ? (
+            <Home key={String(route.create)} subjects={subjects} startCreating={route.create} onCreated={refreshSubjects} />
+          ) : (
+            <SubjectPage
+              key={route.subjectId}
+              subjectId={route.subjectId}
+              section={route.section}
+              onSubjectsChanged={refreshSubjects}
+            />
+          )}
+        </div>
+        <footer className="footer">Patterns from past papers are a guide, not a guarantee. Cover the whole syllabus.</footer>
       </main>
-      <footer className="footer">
-        <span>PYQ Lens</span>
-        <span>Patterns from past papers are a guide, not a guarantee. Cover the whole syllabus.</span>
-      </footer>
     </div>
   )
 }

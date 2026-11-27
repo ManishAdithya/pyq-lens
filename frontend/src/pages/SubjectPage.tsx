@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
-import { navigate } from '../App'
+import { SECTIONS, navigate } from '../App'
+import Icon from '../components/Icon'
 import Overview from '../components/Overview'
 import Papers from '../components/Papers'
 import Repeats from '../components/Repeats'
@@ -8,15 +9,15 @@ import Syllabus from '../components/Syllabus'
 import Topics from '../components/Topics'
 import type { Analysis, Subject } from '../types'
 
-const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'topics', label: 'Topics' },
-  { id: 'repeats', label: 'Repeated questions' },
-  { id: 'papers', label: 'Papers' },
-  { id: 'syllabus', label: 'Syllabus' },
-]
-
-export default function SubjectPage({ subjectId, tab }: { subjectId: number; tab: string }) {
+export default function SubjectPage({
+  subjectId,
+  section,
+  onSubjectsChanged,
+}: {
+  subjectId: number
+  section: string
+  onSubjectsChanged: () => Promise<void>
+}) {
   const [subject, setSubject] = useState<Subject | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState('')
@@ -36,23 +37,30 @@ export default function SubjectPage({ subjectId, tab }: { subjectId: number; tab
     reload()
   }, [reload])
 
+  const afterChange = useCallback(async () => {
+    await reload()
+    await onSubjectsChanged()
+  }, [reload, onSubjectsChanged])
+
   if (error && !subject) {
     return (
       <div className="alert error">
-        {error} <a href="#/">Back to subjects</a>
+        {error} <a href="#/">Back to home</a>
       </div>
     )
   }
   if (!subject || !analysis) return <p className="muted">Loading…</p>
 
-  const active = TABS.some((t) => t.id === tab) ? tab : 'overview'
+  const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
   const empty = analysis.question_count === 0
+  const years = analysis.papers.map((p) => p.year)
 
   async function remove() {
     if (!subject) return
     if (!window.confirm(`Delete "${subject.name}" and all its papers? This can't be undone.`)) return
     try {
       await api.deleteSubject(subject.id)
+      await onSubjectsChanged()
       navigate('/')
     } catch (e) {
       setError((e as Error).message)
@@ -60,68 +68,72 @@ export default function SubjectPage({ subjectId, tab }: { subjectId: number; tab
   }
 
   return (
-    <>
-      <div className="subject-head">
+    <div className="stack-lg">
+      <header className="page-head">
         <div>
-          <a href="#/" className="back">
-            ← All subjects
-          </a>
+          <div className="crumbs">
+            <a href="#/">Home</a>
+            <span>/</span>
+            <span>{subject.name}</span>
+            <span>/</span>
+            <span className="crumb-current">{current.label}</span>
+          </div>
           <h1>
-            {subject.name} {subject.code && <span className="muted code">{subject.code}</span>}
+            {subject.name}
+            {subject.code && <span className="code-tag big">{subject.code}</span>}
           </h1>
-          <p className="muted">
-            {analysis.paper_count} papers · {analysis.question_count} questions ·{' '}
-            {analysis.mode === 'syllabus' ? 'grouped by your syllabus' : 'topics found automatically'}
-          </p>
+          <div className="meta-row">
+            <span>{analysis.paper_count} papers</span>
+            {years.length > 0 && (
+              <span>
+                {Math.min(...years)}–{Math.max(...years)}
+              </span>
+            )}
+            <span>{analysis.question_count} questions</span>
+            <span className={analysis.mode === 'syllabus' ? 'mode-tag on' : 'mode-tag'}>
+              {analysis.mode === 'syllabus' ? 'Syllabus topics' : 'Auto topics'}
+            </span>
+          </div>
         </div>
-        <button className="btn danger ghost small" onClick={remove}>
-          Delete subject
-        </button>
-      </div>
+        <div className="head-actions">
+          <a className="btn primary" href={`#/s/${subjectId}/papers`}>
+            <Icon name="upload" size={16} /> Upload papers
+          </a>
+          <button className="icon-btn danger" onClick={remove} aria-label="Delete subject" title="Delete subject">
+            <Icon name="trash" size={16} />
+          </button>
+        </div>
+      </header>
 
-      <nav className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <a
-            key={t.id}
-            role="tab"
-            aria-selected={active === t.id}
-            className={active === t.id ? 'tab active' : 'tab'}
-            href={`#/s/${subjectId}/${t.id}`}
-          >
-            {t.label}
-            {t.id === 'papers' && <span className="pill">{analysis.paper_count}</span>}
-            {t.id === 'repeats' && analysis.repeats.length > 0 && <span className="pill">{analysis.repeats.length}</span>}
+      <nav className="seg-nav" aria-label="Sections">
+        {SECTIONS.map((s) => (
+          <a key={s.id} href={`#/s/${subjectId}/${s.id}`} className={s.id === current.id ? 'active' : ''}>
+            {s.label}
+            {s.id === 'repeats' && analysis.repeats.length > 0 && <span className="count">{analysis.repeats.length}</span>}
+            {s.id === 'papers' && <span className="count">{analysis.paper_count}</span>}
           </a>
         ))}
       </nav>
 
       {error && <div className="alert error">{error}</div>}
 
-      {empty && active !== 'papers' && active !== 'syllabus' ? (
-        <div className="empty card">
+      {empty && current.id !== 'papers' && current.id !== 'syllabus' ? (
+        <div className="panel empty">
           <h3>No questions yet</h3>
-          <p>Upload a few years of question papers to see the patterns. Three or more papers gives useful results.</p>
+          <p>Upload a few years of question papers to see the patterns. Four or more papers gives reliable results.</p>
           <a className="btn primary" href={`#/s/${subjectId}/papers`}>
-            Upload papers
+            <Icon name="upload" size={16} /> Upload papers
           </a>
         </div>
       ) : (
         <>
-          {active === 'overview' && <Overview analysis={analysis} subjectId={subjectId} />}
-          {active === 'topics' && <Topics analysis={analysis} />}
-          {active === 'repeats' && <Repeats analysis={analysis} />}
-          {active === 'papers' && <Papers subjectId={subjectId} onChange={reload} />}
-          {active === 'syllabus' && (
-            <Syllabus
-              subject={subject}
-              mode={analysis.mode}
-              onSaved={async () => {
-                await reload()
-              }}
-            />
-          )}
+          {current.id === 'overview' && <Overview analysis={analysis} subjectId={subjectId} />}
+          {current.id === 'topics' && <Topics analysis={analysis} />}
+          {current.id === 'repeats' && <Repeats analysis={analysis} />}
+          {current.id === 'papers' && <Papers subjectId={subjectId} onChange={afterChange} />}
+          {current.id === 'syllabus' && <Syllabus subject={subject} mode={analysis.mode} onSaved={afterChange} />}
         </>
       )}
-    </>
+    </div>
   )
 }
