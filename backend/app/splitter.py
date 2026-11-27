@@ -1,0 +1,315 @@
+"""Split the raw text of a question paper into individual questions.
+
+Handles the numbering styles seen in most university papers:
+
+    Q1. / Q.1 / Question 1: / 1. / 1)          main questions
+    a) / (a) / a.  and  1(a) / 1. a) / 1a)     sub-parts
+    (i) / ii)                                  sub-sub-parts (kept inside their sub-part,
+                                               or treated as sub-parts when there are no letters)
+    PART A / SECTION B / MODULE 3              sections
+    [10] / (5 Marks) / 10M / (5+5) / CO2 L3    marks and outcome codes at the end
+
+Everything before the first question (university name, instructions, time,
+max marks) is dropped. The parser is heuristic: every paper can be checked
+and corrected in the app after upload.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+ROMANS = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]
+
+
+@dataclass
+class ParsedQuestion:
+    number: str
+    text: str
+    context: str = ""
+    marks: float | None = None
+    section: str = ""
+
+
+# ---------------------------------------------------------------- patterns
+
+_MAIN_Q = re.compile(
+    r"^(?:Q(?:ues(?:tion)?)?|Ques)\s*[\.\-:]?\s*(?:No\.?\s*)?(\d{1,2})\s*(?:[\.\):\-](?!\d))?\s*(.*)$",
+    re.IGNORECASE,
+)
+_MAIN_NUM = re.compile(r"^(\d{1,2})\s*(?:\.(?!\d)|\))\s*(.*)$")
+_COMBO = re.compile(
+    r"^(?:Q(?:ues(?:tion)?)?\s*[\.\-:]?\s*)?(\d{1,2})\s*[\.\-]?\s*(?:\(([a-h])\)|([a-h])[\)\.])\s*(.*)$",
+    re.IGNORECASE,
+)
+_SUB = re.compile(r"^(?:\(([a-hA-H])\)|([a-h])\s*[\)\.])\s*(.*)$")
+_ROMAN = re.compile(r"^\(?(x|ix|viii|vii|vi|v|iv|iii|ii|i)\s*[\)\.]\s*(.*)$")
+_LONE_INT = re.compile(r"^(\d{1,2})$")
+_SECTION = re.compile(
+    r"^(part|section|module|unit)\s*[-–:]?\s*([a-z]|[ivx]+|\d+)\b(.*)$", re.IGNORECASE
+)
+_OR = re.compile(r"^[\(\[\-–\s]*or[\)\]\-–\s]*$", re.IGNORECASE)
+
+_NOISE = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"^page\s*\d+(\s*of\s*\d+)?$",
+        r"^p\.?\s*t\.?\s*o\.?$",
+        r"^\**\s*(roll|reg(istration)?|register|enrol(l)?ment|hall\s*ticket)\s*(no|number)\b.*",
+        r"^(time|duration)\s*[:\-]",
+        r"^(max(imum)?|total)\.?\s*marks?\b.*",
+        r"^(note|instructions?)\s*[:\-]",
+        r"^(answer|attempt)\s+(any|all)\b.*",
+        r"^all\s+questions\s+carry\b.*",
+        r"^[\*\-_=#~\s]{3,}$",
+        r"^(question\s*paper\s*code|q\.?\s*p\.?\s*code|subject\s*code|course\s*code)\b.*",
+        r"^\d{1,2}\s*[x×\*]\s*\d{1,2}\s*=\s*\d{1,3}.*$",
+        r"^\(?\s*\d{1,2}\s*[x×\*]\s*\d{1,2}\s*=\s*\d{1,3}\s*(marks?)?\s*\)?$",
+        # Common instruction lines that are sometimes numbered.
+        r"^(\d{1,2}[\.\)]\s*)?(figures|numbers)\s+(to|in)\s+the\s+right\b.*",
+        r"^(\d{1,2}[\.\)]\s*)?(assume|make)\s+suitable\s+data\b.*",
+        r"^(\d{1,2}[\.\)]\s*)?(draw\s+)?neat\s+(diagrams?|sketch(es)?)\s+(must|should|wherever|where)\b.*",
+        r"^(\d{1,2}[\.\)]\s*)?use\s+of\s+.*\b(calculator|tables?|charts?)\b.*\b(is|are)\s+(permitted|allowed|not)\b.*",
+        r"^(\d{1,2}[\.\)]\s*)?(all\s+)?(parts|sub-?parts)\s+of\s+a\s+question\b.*",
+    )
+]
+
+# Trailing tokens: outcome codes (CO2, BL3, L4, K2, PO1) and marks.
+_TRAIL_CODE = re.compile(r"[\[\(]?\s*\b(?:CO|C\.O\.|BL|L|K|PO|PSO)\s*-?\s*\d+\b\s*[\]\)]?[\s,;/|]*$", re.IGNORECASE)
+_TRAIL_CODES_NUM = re.compile(
+    r"(?:[\[\(]?\s*\b(?:CO|C\.O\.|BL|L|K|PO|PSO)\s*-?\s*\d+\b\s*[\]\)]?[\s,;/|]*)+[\[\(]?\s*(\d{1,2})\s*(?:m|marks?)?\s*[\]\)]?\s*$",
+    re.IGNORECASE,
+)
+_TRAIL_SUM = re.compile(r"[\[\(]\s*(\d{1,2})\s*\+\s*(\d{1,2})(?:\s*\+\s*(\d{1,2}))?\s*(?:marks?|m)?\s*[\]\)]\s*$", re.IGNORECASE)
+_TRAIL_BRACKET = re.compile(r"[\[\(]\s*(\d{1,2}(?:\.\d)?)\s*(?:marks?|mks?|m)?\s*[\]\)]\s*$", re.IGNORECASE)
+_TRAIL_WORD = re.compile(r"(?<![\w.])(\d{1,2}(?:\.\d)?)\s*(?:marks?|mks?|M)\s*\.?\s*$")
+_TRAIL_BARE = re.compile(r"(?<=[\.\?\):;])\s+(\d{1,2})\s*$")
+
+_TRANSLATE = str.maketrans(
+    {
+        "–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"',
+        " ": " ", "": " ", "•": " ", "●": " ", "▪": " ", "\t": " ",
+    }
+)
+
+
+# ----------------------------------------------------------------- helpers
+
+
+def _clean_lines(text: str) -> list[str]:
+    lines = []
+    for raw in text.translate(_TRANSLATE).splitlines():
+        line = re.sub(r"\s+", " ", raw).strip()
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _is_noise(line: str) -> bool:
+    return any(p.match(line) for p in _NOISE)
+
+
+def extract_marks(text: str) -> tuple[str, float | None]:
+    """Strip trailing marks / outcome codes from a question. Returns (text, marks)."""
+    marks: float | None = None
+    for _ in range(8):
+        m = _TRAIL_CODES_NUM.search(text)
+        if m and 0 < int(m.group(1)) <= 30:
+            if marks is None:
+                marks = float(m.group(1))
+            text = text[: m.start()].rstrip()
+            continue
+        stripped = _TRAIL_CODE.sub("", text).rstrip()
+        if stripped != text:
+            text = stripped
+            continue
+        m = _TRAIL_SUM.search(text)
+        if m:
+            if marks is None:
+                marks = float(sum(int(g) for g in m.groups() if g))
+            text = text[: m.start()].rstrip()
+            continue
+        m = _TRAIL_BRACKET.search(text) or _TRAIL_WORD.search(text)
+        if m:
+            value = float(m.group(1))
+            # "(2)" right after a word is often an equation / reference, but
+            # anything up to 30 at the very end of a question is almost always marks.
+            if 0 < value <= 30:
+                if marks is None:
+                    marks = value
+                text = text[: m.start()].rstrip()
+                continue
+        m = _TRAIL_BARE.search(text)
+        if m and 0 < int(m.group(1)) <= 30:
+            if marks is None:
+                marks = float(m.group(1))
+            text = text[: m.start()].rstrip()
+            continue
+        break
+    return text.strip(" -:;,|"), marks
+
+
+# ------------------------------------------------------------------ parser
+
+
+class _Parser:
+    def __init__(self) -> None:
+        self.out: list[ParsedQuestion] = []
+        self.section = ""
+        self.section_reset = False
+        self.main_no: int | None = None
+        self.main_open = False
+        self.stem: list[str] = []
+        self.stem_marks: float | None = None
+        self.had_subs = False
+        self.letter_subs = False
+        self.sub_label: str | None = None
+        self.sub_lines: list[str] = []
+        self.sub_marks: float | None = None
+
+    # -- emitting
+
+    def _emit(self, number: str, lines: list[str], context: str, pending_marks: float | None) -> None:
+        text, marks = extract_marks(" ".join(lines))
+        if marks is None:
+            marks = pending_marks
+        if len(re.sub(r"[^A-Za-z]", "", text)) < 8:
+            return
+        self.out.append(ParsedQuestion(number, text, context, marks, self.section))
+
+    def _stem_text(self) -> str:
+        return extract_marks(" ".join(self.stem))[0]
+
+    def _flush_sub(self) -> None:
+        if self.sub_label is not None:
+            self._emit(f"{self.main_no}({self.sub_label})", self.sub_lines, self._stem_text(), self.sub_marks)
+        self.sub_label, self.sub_lines, self.sub_marks = None, [], None
+
+    def _flush_main(self) -> None:
+        self._flush_sub()
+        if self.main_no is not None and not self.had_subs:
+            self._emit(str(self.main_no), self.stem, "", self.stem_marks)
+        self.stem, self.stem_marks, self.had_subs, self.letter_subs = [], None, False, False
+        self.main_open = False
+
+    # -- events
+
+    def _accept_main(self, n: int, explicit_q: bool) -> bool:
+        if n < 1:
+            return False
+        if self.main_no is None or self.section_reset:
+            return n <= 99
+
+        # Numbers must move forward; small skips are fine (OR choices, missing pages).
+        return self.main_no < n <= self.main_no + (6 if explicit_q else 3)
+
+    def start_main(self, n: int, rest: str) -> None:
+        self._flush_main()
+        self.main_no = n
+        self.main_open = True
+        self.section_reset = False
+        if rest:
+            self.stem.append(rest)
+
+    def start_sub(self, label: str, rest: str) -> None:
+        if not self.main_open:
+            return
+        self._flush_sub()
+        self.had_subs = True
+        self.sub_label = label
+        self.sub_lines = [rest] if rest else []
+
+    def text_line(self, line: str) -> None:
+        if not self.main_open:
+            return  # header area, or between a section title and its first question
+        (self.sub_lines if self.sub_label is not None else self.stem).append(line)
+
+    def lone_int(self, n: int) -> None:
+        if self.main_no is not None and n == self.main_no + 1:
+            self.start_main(n, "")
+        elif self.main_no is None and n == 1:
+            self.start_main(n, "")
+        elif self.sub_label is not None and self.sub_marks is None and 0 < n <= 30:
+            self.sub_marks = float(n)
+        elif self.sub_label is None and self.main_no is not None and self.stem_marks is None and 0 < n <= 30:
+            self.stem_marks = float(n)
+
+    def feed(self, line: str) -> None:
+        if _OR.match(line) or _is_noise(line):
+            return
+
+        m = _SECTION.match(line)
+        if m and len(line) <= 80:
+            kind, ident = m.group(1).title(), m.group(2).upper()
+            self._flush_main()
+            self.section = f"{kind} {ident}"
+            self.section_reset = True
+            return
+
+        m = _LONE_INT.match(line)
+        if m:
+            self.lone_int(int(m.group(1)))
+            return
+
+        m = _COMBO.match(line)
+        if m and self._accept_main(int(m.group(1)), True) or (
+            m and self.main_no is not None and int(m.group(1)) == self.main_no
+        ):
+            n = int(m.group(1))
+            if n != self.main_no:
+                self.start_main(n, "")
+            self.letter_subs = True
+            self.start_sub((m.group(2) or m.group(3)).lower(), m.group(4))
+            return
+
+        m = _MAIN_Q.match(line)
+        if m and self._accept_main(int(m.group(1)), True):
+            self.start_main(int(m.group(1)), m.group(2))
+            self._split_inline_sub()
+            return
+
+        m = _MAIN_NUM.match(line)
+        if m and self._accept_main(int(m.group(1)), False):
+            self.start_main(int(m.group(1)), m.group(2))
+            self._split_inline_sub()
+            return
+
+        m = _SUB.match(line)
+        if m and self.main_no is not None:
+            letter = (m.group(1) or m.group(2)).lower()
+            # "i)" right after "h)" is the letter i, not roman one.
+            if letter != "i" or self.sub_label == "h":
+                self.letter_subs = True
+                self.start_sub(letter, m.group(3))
+                return
+
+        m = _ROMAN.match(line)
+        if m and self.main_no is not None:
+            if self.letter_subs and self.sub_label is not None:
+                self.sub_lines.append(f"({m.group(1)}) {m.group(2)}")
+            else:
+                self.start_sub(m.group(1), m.group(2))
+            return
+
+        self.text_line(line)
+
+    def _split_inline_sub(self) -> None:
+        """Handle "Q1. a) Define ..." where the sub-part marker follows the number."""
+        if not self.stem:
+            return
+        m = _SUB.match(self.stem[-1])
+        if m:
+            self.stem.pop()
+            self.letter_subs = True
+            self.start_sub((m.group(1) or m.group(2)).lower(), m.group(3))
+
+    def finish(self) -> list[ParsedQuestion]:
+        self._flush_main()
+        return self.out
+
+
+def split_questions(text: str) -> list[ParsedQuestion]:
+    parser = _Parser()
+    for line in _clean_lines(text):
+        parser.feed(line)
+    return parser.finish()

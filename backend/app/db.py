@@ -1,0 +1,88 @@
+"""Database models. SQLite locally, any Postgres (Neon, Supabase) when hosted.
+
+Only extracted text is stored, never the uploaded PDFs, so a free-tier
+database (~500 MB) holds thousands of papers.
+"""
+
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    create_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+
+from .config import DATABASE_URL
+
+_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, connect_args=_connect_args, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Subject(Base):
+    __tablename__ = "subjects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    code: Mapped[str] = mapped_column(String(50), default="")
+    # One topic per line, optional "Topic: keyword, keyword". Lines starting
+    # with "Unit" or "#" group the topics under them.
+    syllabus: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    papers: Mapped[list["Paper"]] = relationship(
+        back_populates="subject", cascade="all, delete-orphan", order_by="Paper.year"
+    )
+
+
+class Paper(Base):
+    __tablename__ = "papers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subject_id: Mapped[int] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"), index=True)
+    year: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(String(120), default="")
+    filename: Mapped[str] = mapped_column(String(255), default="")
+    page_count: Mapped[int] = mapped_column(Integer, default=0)
+    ocr_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    subject: Mapped[Subject] = relationship(back_populates="papers")
+    questions: Mapped[list["Question"]] = relationship(
+        back_populates="paper", cascade="all, delete-orphan", order_by="Question.position"
+    )
+
+
+class Question(Base):
+    __tablename__ = "questions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paper_id: Mapped[int] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    number: Mapped[str] = mapped_column(String(30), default="")
+    text: Mapped[str] = mapped_column(Text)
+    # Stem of the parent question ("Consider the page reference string ...")
+    # when this is a sub-part; used for topic matching, not shown as the question.
+    context: Mapped[str] = mapped_column(Text, default="")
+    marks: Mapped[float | None] = mapped_column(Float, nullable=True)
+    section: Mapped[str] = mapped_column(String(60), default="")
+
+    paper: Mapped[Paper] = relationship(back_populates="questions")
+
+
+def init_db() -> None:
+    Base.metadata.create_all(engine)

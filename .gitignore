@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/data/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Local settings
+.env
+.claude/
+
+# Generated sample papers (run samples/make_samples.py)
+samples/*.pdf

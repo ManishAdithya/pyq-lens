@@ -1,0 +1,4 @@
+# Optional: better topic matching with sentence embeddings.
+# Adds ~1 GB (PyTorch). Enable with PYQ_EMBEDDINGS=sbert.
+-r requirements.txt
+sentence-transformers==3.3.1

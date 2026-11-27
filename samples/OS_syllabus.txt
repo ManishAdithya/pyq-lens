@@ -1,0 +1,15 @@
+Unit 1: Introduction
+OS functions and services: system call, kernel, operating system services, multiprogramming
+Unit 2: Process Management
+Processes and threads: process states, process control block, context switch, thread
+CPU scheduling: FCFS, SJF, round robin, priority, waiting time, gantt chart, multilevel queue
+Unit 3: Synchronization and Deadlocks
+Process synchronization: critical section, semaphore, race condition, producer consumer, dining philosophers, readers writers, monitor
+Deadlocks: banker's algorithm, safe state, deadlock avoidance, deadlock detection
+Unit 4: Memory Management
+Paging and segmentation: paging, segmentation, TLB, page table
+Page replacement: FIFO, LRU, optimal, page faults, thrashing, Belady's anomaly, demand paging
+Unit 5: Storage and Virtualization
+File systems: file allocation, contiguous, linked, indexed, directory, file control block
+Disk scheduling: SCAN, C-SCAN, SSTF, LOOK, seek time
+Virtualization: virtual machine, hypervisor, container, docker

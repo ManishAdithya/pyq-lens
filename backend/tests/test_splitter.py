@@ -1,0 +1,121 @@
+from app.splitter import extract_marks, split_questions
+
+
+def numbers(qs):
+    return [q.number for q in qs]
+
+
+def test_header_is_dropped_and_simple_numbering_works():
+    text = """
+    XYZ UNIVERSITY
+    B.Tech Semester Examination 2023
+    Time: 3 Hours                Max. Marks: 70
+    Note: Answer any FIVE questions. All questions carry equal marks.
+    1. Explain the different states of a process with a neat diagram. [10]
+    2. What is a deadlock? Explain the necessary conditions for deadlock. (10 Marks)
+    3) Compare paging and segmentation.
+    10M
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["1", "2", "3"]
+    assert qs[0].marks == 10 and qs[0].text.endswith("neat diagram.")
+    assert qs[1].marks == 10
+    assert "Max" not in " ".join(q.text for q in qs)
+
+
+def test_q_prefix_and_sub_parts_get_stem_as_context():
+    text = """
+    Q1. Consider the following set of processes with burst times in ms:
+    P1 10, P2 5, P3 8
+    a) Draw the Gantt chart for FCFS and SJF scheduling. (6)
+    b) Calculate the average waiting time for each. (4)
+    Q.2 a) Define a semaphore. [2]
+    b) Explain the dining philosophers problem. [8]
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["1(a)", "1(b)", "2(a)", "2(b)"]
+    assert "Consider the following set of processes" in qs[0].context
+    assert qs[0].marks == 6 and qs[1].marks == 4
+    assert qs[2].text == "Define a semaphore." and qs[2].marks == 2
+
+
+def test_combined_number_and_letter():
+    text = """
+    1(a) Explain the working of a TLB with a diagram. 5M
+    (b) What is thrashing? How can it be prevented? 5M
+    2. a) Explain the bankers algorithm. CO3 L2 10
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["1(a)", "1(b)", "2(a)"]
+    assert qs[2].marks == 10
+    assert "CO3" not in qs[2].text
+
+
+def test_parts_and_or_choices():
+    text = """
+    PART A (10 x 2 = 20 Marks)
+    1. Define kernel.
+    2. What is a system call?
+    PART B (5 x 10 = 50 Marks)
+    11. Explain demand paging in detail.
+    OR
+    12. Describe the page replacement algorithms with an example.
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["1", "2", "11", "12"]
+    assert qs[0].section == "Part A" and qs[2].section == "Part B"
+
+
+def test_numbered_list_inside_a_question_is_not_a_new_question():
+    text = """
+    5. Explain the following page replacement algorithms:
+    1. FIFO 2. LRU 3. Optimal
+    6. What is a file system?
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["5", "6"]
+    assert "FIFO" in qs[0].text
+
+
+def test_roman_sub_sub_parts_stay_inside_letter_part():
+    text = """
+    3. a) Explain the following:
+    (i) Process control block
+    (ii) Context switch
+    b) What is a thread?
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["3(a)", "3(b)"]
+    assert "(ii) Context switch" in qs[0].text
+
+
+def test_roman_parts_without_letters_are_sub_parts():
+    text = """
+    4. Write short notes on:
+    (i) Spooling and its uses
+    (ii) Direct memory access
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["4(i)", "4(ii)"]
+
+
+def test_number_on_its_own_line_from_table_layouts():
+    text = """
+    1
+    Explain the producer consumer problem using semaphores.
+    10
+    2
+    What is a race condition? Give an example.
+    5
+    """
+    qs = split_questions(text)
+    assert numbers(qs) == ["1", "2"]
+    assert [q.marks for q in qs] == [10, 5]
+
+
+def test_extract_marks_variants():
+    assert extract_marks("Explain paging. (5+5)") == ("Explain paging.", 10.0)
+    assert extract_marks("Explain paging. [CO2] [BL3] [8 Marks]") == ("Explain paging.", 8.0)
+    assert extract_marks("Explain paging") == ("Explain paging", None)
+    # A value that is part of the question is not marks.
+    assert extract_marks("Find the page faults for 3 frames")[1] is None

@@ -1,0 +1,15 @@
+# docker compose up --build   ->   http://localhost:8000
+services:
+  pyqlens:
+    build: .
+    ports:
+      - "8000:7860"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - pyqlens-data:/data   # SQLite database survives restarts
+    restart: unless-stopped
+
+volumes:
+  pyqlens-data:

@@ -1,0 +1,55 @@
+"""Runtime settings, all read from environment variables (see .env.example)."""
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(path: Path) -> None:
+    """Read KEY=value lines from the project's .env (real env vars win)."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv(BASE_DIR.parent / ".env")
+DATA_DIR = Path(os.getenv("PYQ_DATA_DIR", BASE_DIR / "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _database_url() -> str:
+    url = os.getenv("DATABASE_URL", "").strip()
+    if not url:
+        return f"sqlite:///{(DATA_DIR / 'pyqlens.db').as_posix()}"
+    # Neon / Supabase hand out postgres:// or postgresql:// URLs; SQLAlchemy
+    # needs the driver spelled out to use psycopg 3.
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+DATABASE_URL = _database_url()
+
+# If set, creating/editing/deleting anything requires the X-Upload-Key header.
+# Viewing analysis stays open to everyone.
+UPLOAD_KEY = os.getenv("UPLOAD_KEY", "").strip()
+
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
+
+# Optional path to the tesseract binary (Windows installs often aren't on PATH).
+TESSERACT_CMD = os.getenv("TESSERACT_CMD", "").strip()
+
+# "tfidf" (default, lightweight) or "sbert" (needs requirements-ml.txt).
+EMBEDDINGS = os.getenv("PYQ_EMBEDDINGS", "tfidf").strip().lower()
+
+# Built frontend to serve at "/" (the Docker image puts it here).
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
