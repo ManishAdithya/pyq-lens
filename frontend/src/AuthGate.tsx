@@ -228,6 +228,14 @@ function Account({ client, site }: { client: AuthClient; site: Site }) {
           <Logo size={26} />
           <span>PYQ Lens</span>
         </div>
+        {!creating && (
+          <button type="button" className="auth-new-banner" disabled={pending} onClick={() => switchMode(true)}>
+            <span>
+              New to PYQ Lens? <strong>Sign up first</strong>
+            </span>
+            <span aria-hidden="true">→</span>
+          </button>
+        )}
         <div className="auth-tabs" role="tablist" aria-label="Account">
           <button
             type="button"
