@@ -99,10 +99,26 @@ def _split_run(run: str, vocab: set[str]) -> str:
     return " ".join(run[a:b] for a, b in parts)
 
 
+def looks_run_together(text: str) -> bool:
+    """True when a noticeable share of the letters sit in implausibly long
+    "words" - the sign of OCR that dropped spaces."""
+    words = _WORD.findall(text)
+    letters = sum(len(w) for w in words)
+    if letters < 40:
+        return any(len(w) >= 13 for w in words)
+    long_letters = sum(len(w) for w in words if len(w) >= 15)
+    return long_letters / letters > 0.08
+
+
 def fix_spacing(text: str, extra_vocab: set[str] | None = None) -> str:
     """`extra_vocab`: trusted words (syllabus, earlier questions). Words seen in
     `text` itself are only used as split pieces, never trusted as-is, because a
-    run-together "processand" also appears in the text as one "word"."""
+    run-together "processand" also appears in the text as one "word".
+
+    Text that is already spaced normally is returned untouched: splitting it
+    would only damage real words ("processor" -> "process or", "SysTick")."""
+    if not looks_run_together(text):
+        return text
     # Boundary rules first; they are safe on any text.
     text = re.sub(r"(?<=[a-z]{2})(?=[A-Z][a-z])", " ", text)  # theBanker -> the Banker
     text = re.sub(r"(?<=[a-z]{3})(?=[A-Z]\d)", " ", text)  # processesP1 -> processes P1

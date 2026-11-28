@@ -87,3 +87,29 @@ export interface Health {
   ocr: boolean
   upload_key_required: boolean
 }
+
+export interface PageRead {
+  text: string
+  pages: number
+  ocr_used: boolean
+  warnings: string[]
+}
+
+export interface PageInfo {
+  index: number
+  is_header: boolean
+  exam: string
+  semester: number | null
+  academic_year: string
+  year: number | null
+  label: string
+  first_q: number | null
+  last_q: number | null
+  duplicate_of: number | null
+  guessed: boolean
+}
+
+export interface BatchGrouping {
+  pages: PageInfo[]
+  groups: { label: string; year: number | null; pages: number[] }[]
+}

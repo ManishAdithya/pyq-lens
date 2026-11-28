@@ -104,7 +104,10 @@ _TRANSLATE = str.maketrans(
 END_MARK = "<<END OF PAPER>>"
 
 # "--End of Question Paper--", tolerant of OCR damage ("--Endof Ouestion P a per--").
-_END_OF_PAPER = re.compile(r"[-=*_]{2,}\s*e\s*n\s*d\s*o\s*f[^-=*_\n]{0,40}[-=*_]{2,}", re.IGNORECASE)
+_END_OF_PAPER = re.compile(
+    r"[-=*_]{1,}\s*e\s*n\s*d\s*o\s*f\s*(?:the\s*)?[qo0]\s*u\s*e\s*s\s*t\s*i\s*o\s*n[^-=*_\n]{0,25}[-=*_]{1,}",
+    re.IGNORECASE,
+)
 # "Q3." in the middle of a line: OCR sometimes glues a question to the header
 # line before it ("Roll No. H3 Q1.Write a short note ...").
 _MIDLINE_Q = re.compile(r"(?<=\S)[ \t]*(?=Q\s?\.?\s?\d{1,2}\s?[\.\):]\s?[A-Z])")
@@ -114,8 +117,53 @@ _BAD_TAG = re.compile(
 )
 
 
+# Characters OCR confuses with digits, and the digits each could be.
+_OCR_DIGIT_CHOICES = {
+    "I": "1", "l": "1", "|": "1", "i": "1",
+    "S": "58", "s": "58",  # "Qs." is Q5 or Q8 depending on the question before it
+    "O": "0", "o": "0", "B": "8", "g": "9", "Z": "2", "z": "2",
+}
+# Question numbers OCR misread at the start of a line: "QI." -> Q1, "Qs." -> Q5
+# or Q8, "Ql0." -> Q10, "06." -> Q6 (the Q read as a zero), "1/ a)" -> "1. a)".
+_OCR_QNUM = re.compile(r"^(?:Q([0-9IlSsOoBgZzi|]{1,2})|0([1-9]))\s?([\.\):])")
+_SLASH_NUM = re.compile(r"^(\d{1,2})\s*/\s*(?=[a-zA-Z(])")
+_ANY_QNUM = re.compile(r"^\s*(?:Q\s?)?(\d{1,2})\s*[\.\)]")
+
+
+def _readings(raw: str) -> list[int]:
+    options = [""]
+    for ch in raw:
+        choices = ch if ch.isdigit() else _OCR_DIGIT_CHOICES.get(ch, "")
+        if not choices:
+            return []
+        options = [o + c for o in options for c in choices]
+    return [int(o) for o in options if int(o) > 0]
+
+
+def _fix_question_numbers(text: str) -> str:
+    """Repair misread question numbers line by line, using the previous
+    question's number to settle ambiguous ones."""
+    out, last = [], 0
+    for line in text.split("\n"):
+        line = _SLASH_NUM.sub(r"\1. ", line)
+        m = _OCR_QNUM.match(line)
+        if m:
+            readings = _readings(m.group(1) or m.group(2))
+            if readings:
+                pick = next((r for r in readings if r == last + 1), None) or next(
+                    (r for r in readings if r > last), readings[0]
+                )
+                line = f"Q{pick}{m.group(3)}{line[m.end():]}"
+        n = _ANY_QNUM.match(line)
+        if n:
+            last = int(n.group(1))
+        out.append(line)
+    return "\n".join(out)
+
+
 def normalize_text(text: str) -> str:
     """Repairs that make OCR output parse like a digital paper."""
+    text = _fix_question_numbers(text)
     text = _END_OF_PAPER.sub(f"\n{END_MARK}\n", text)
     # "{2}", "[12}", "{5 Marks]": OCR mixes up bracket shapes around marks.
     text = re.sub(r"[\{\[]\s*(\d{1,2}(?:\s*marks?)?)\s*[\}\]]", r"[\1]", text, flags=re.IGNORECASE)
@@ -293,15 +341,19 @@ class _Parser:
             return
 
         m = _COMBO.match(line)
-        if m and self._accept_main(int(m.group(1)), True) or (
-            m and self.main_no is not None and int(m.group(1)) == self.main_no
-        ):
-            n = int(m.group(1))
-            if n != self.main_no:
-                self.start_main(n, "")
-            self.letter_subs = True
-            self.start_sub((m.group(2) or m.group(3)).lower(), m.group(4))
-            return
+        if m:
+            n, letter = int(m.group(1)), (m.group(2) or m.group(3)).lower()
+            same = self.main_no is not None and n == self.main_no
+            # A new question starts at part a). "5 b) ..." is a handwritten
+            # margin mark in front of part b), not question 5.
+            if same or (letter == "a" and self._accept_main(n, True)):
+                if not same:
+                    self.start_main(n, "")
+                self.letter_subs = True
+                self.start_sub(letter, m.group(4))
+                return
+            if self.main_no is not None and self.sub_label is not None:
+                line = line[m.start(2) - 1 if m.group(2) else m.start(3):].lstrip()  # drop the stray number
 
         m = _MAIN_Q.match(line)
         if m and self._accept_main(int(m.group(1)), True):
@@ -318,18 +370,28 @@ class _Parser:
         m = _SUB.match(line)
         if m and self.main_no is not None:
             letter = (m.group(1) or m.group(2)).lower()
+            # OCR reads "c)" as "e)": after "b)" the next part is "c)".
+            if letter == "e" and self.sub_label == "b":
+                letter = "c"
             # "i)" right after "h)" is the letter i, not roman one.
             if letter != "i" or self.sub_label == "h":
                 self.letter_subs = True
                 self.start_sub(letter, m.group(3))
                 return
 
+        # OCR reads "(i)" as "(1)" / "(l)" / "(I)", and "(ii)"/"(iii)" as "(i)" or "()".
+        if self.main_no is not None and not self.letter_subs:
+            line = re.sub(r"^\((?:1|l|I|)\)\s*", "(i) ", line)
         m = _ROMAN.match(line)
         if m and self.main_no is not None:
+            label = m.group(1)
             if self.letter_subs and self.sub_label is not None:
-                self.sub_lines.append(f"({m.group(1)}) {m.group(2)}")
+                self.sub_lines.append(f"({label}) {m.group(2)}")
             else:
-                self.start_sub(m.group(1), m.group(2))
+                # Parts go i, ii, iii...: a repeated or backwards label is the next one.
+                if self.sub_label in ROMANS and label in ROMANS and ROMANS.index(label) <= ROMANS.index(self.sub_label):
+                    label = ROMANS[min(ROMANS.index(self.sub_label) + 1, len(ROMANS) - 1)]
+                self.start_sub(label, m.group(2))
             return
 
         self.text_line(line)

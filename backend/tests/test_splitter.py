@@ -139,3 +139,71 @@ def test_ocr_bracket_mixups_still_give_marks():
     )
     assert [q.marks for q in qs] == [2, 2, 12]
     assert qs[1].text == "What is a container?"
+
+
+def test_ocr_misread_question_numbers():
+    text = (
+        "QI. Draw a neat block diagram of an embedded system. [6 Marks] [CO1] [L2]\n"
+        "Q2. Calculate the bit-band alias address. [4 Marks] [CO1] [L3]\n"
+        "Qs. What is the purpose of the BIC instruction? [5 Marks] [CO1] [L2]\n"
+        "06. Assume that R0=0x200D and registers R4-R6 must be stored. [2 Marks] [CO1] [L3]"
+    )
+    qs = split_questions(text)
+    assert numbers(qs) == ["1", "2", "5", "6"]
+    assert [q.marks for q in qs] == [6, 4, 5, 2]
+
+
+def test_marks_line_before_the_last_line_of_a_question():
+    # OCR put the right-hand marks column before the question's last line.
+    text = (
+        "4. With the help of a neat diagram, explain the role of the link register in exception or interrupt\n"
+        "[6 Marks] [CO1] [L2]\n"
+        "handling in ARM Cortex-M4 processors."
+    )
+    (q,) = split_questions(text)
+    assert q.marks == 6
+    assert q.text.endswith("interrupt handling in ARM Cortex-M4 processors.")
+
+
+def test_ambiguous_ocr_numbers_follow_the_sequence():
+    text = (
+        "Q7. A simple LED control system is to be designed. [5 Marks]\n"
+        "Qs. Calculate the hexadecimal mask value for PA5. [5 Marks]\n"
+        "Q9. Write a program for a seven-segment display. [7 Marks]"
+    )
+    assert numbers(split_questions(text)) == ["7", "8", "9"]
+    assert numbers(split_questions("Q4. Explain the link register. [6]\nQs. What is BIC? [5]")) == ["4", "5"]
+
+
+def test_misread_roman_parts_are_renumbered():
+    text = (
+        "Q6. Assume that R0 = 0x200D and registers R4-R6 are stored.\n"
+        "(1) State the single ARM instruction used. [2 Marks]\n"
+        "(i) Determine the final value of R0. [1 Mark]\n"
+        "() Draw the block copy view. [2 Marks]"
+    )
+    qs = split_questions(text)
+    assert numbers(qs) == ["6(i)", "6(ii)", "6(iii)"]
+    assert [q.marks for q in qs] == [2, 1, 2]
+
+
+def test_handwritten_margin_number_before_a_part():
+    # A teacher's "5" in the margin, read by OCR at the start of part b).
+    text = (
+        "2. An STM32F446RE-based system uses SysTick polling.\n"
+        "a) Explain why SysTick is preferred over a delay loop. [3 Marks]\n"
+        "5 b) Calculate the reload value for a 1 ms SysTick period. [3 Marks]\n"
+        "c) Explain the purpose of LOAD, VAL and CTRL. [4 Marks]\n"
+        "3. An embedded system is running its main program.\n"
+        "a) Describe the operations the processor performs. [4 Marks]"
+    )
+    assert numbers(split_questions(text)) == ["2(a)", "2(b)", "2(c)", "3(a)"]
+
+
+def test_slash_numbering_and_c_read_as_e():
+    text = (
+        "1/ a) Register R0 holds 0x20000000. Determine the final contents. [6 Marks]\n"
+        "b) Trace the instruction sequence. [4 Marks]\n"
+        "e) Explain the C flag. [2 Marks]"
+    )
+    assert numbers(split_questions(text)) == ["1(a)", "1(b)", "1(c)"]

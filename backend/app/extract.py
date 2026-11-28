@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import threading
 import unicodedata
@@ -27,6 +28,8 @@ from .config import TESSERACT_CMD
 _MIN_TEXT_CHARS = 40
 # Phone photos are often 4000px+; OCR is as accurate and much faster at this size.
 _MAX_SIDE = 2400
+# ...and photos smaller than this (WhatsApp-compressed) are enlarged first.
+_MIN_SIDE = 1600
 
 _OCR_PREF = os.getenv("PYQ_OCR", "").strip().lower()
 
@@ -108,7 +111,11 @@ def ocr_available() -> bool:
     return bool(ocr_engine())
 
 
-def _lines_from_boxes(items: list[tuple[list, str]]) -> str:
+def _lines_from_boxes(items: list[tuple]) -> str:
+    return "\n".join(text for text, _ in _build_lines(items))
+
+
+def _build_lines(items: list[tuple]) -> list[tuple[str, float]]:
     """Rebuild reading order from OCR boxes (4 corner points each, clockwise
     from top-left).
 
@@ -120,7 +127,9 @@ def _lines_from_boxes(items: list[tuple[list, str]]) -> str:
     swallow the line above or below it.
     """
     pieces = []
-    for box, text in items:
+    for item in items:
+        box, text = item[0], item[1]
+        score = float(item[2]) if len(item) > 2 and item[2] is not None else 1.0
         text = (text or "").strip()
         if not text or len(box) < 4:
             continue
@@ -132,11 +141,23 @@ def _lines_from_boxes(items: list[tuple[list, str]]) -> str:
             "lc": (y0 + y3) / 2,  # centre of the left edge
             "rc": (y1 + y2) / 2,  # centre of the right edge
             "h": max(abs(y3 - y0), abs(y2 - y1), 1.0),
+            "score": score,
         })
     if not pieces:
-        return ""
-    pieces.sort(key=lambda p: (p["lc"], p["left"]))
+        return []
 
+    # Page tilt, from the long pieces (short ones give noisy angles). A piece far
+    # to the right - typically "[5 Marks] [CO2] [L3]" - is compared with where its
+    # line would be *at that x*, not where the line's text happens to end.
+    slopes = sorted(
+        (p["rc"] - p["lc"]) / (p["right"] - p["left"])
+        for p in pieces
+        if p["right"] - p["left"] > 6 * p["h"]
+    )
+    slope = slopes[len(slopes) // 2] if slopes else 0.0
+
+    # Left to right, so a line exists before the pieces to its right look for it.
+    pieces.sort(key=lambda p: (p["left"], p["lc"]))
     lines: list[list[dict]] = []
     for p in pieces:
         best, best_gap = None, None
@@ -144,33 +165,76 @@ def _lines_from_boxes(items: list[tuple[list, str]]) -> str:
             last = line[-1]
             if p["left"] < last["right"] - 0.25 * p["h"]:
                 continue  # overlaps horizontally: a different line
-            gap = abs(p["lc"] - last["rc"])
+            expected = last["rc"] + slope * (p["left"] - last["right"])
+            gap = abs(p["lc"] - expected)
             if gap <= 0.6 * min(p["h"], last["h"]) and (best_gap is None or gap < best_gap):
                 best, best_gap = line, gap
         if best is not None:
             best.append(p)
         else:
             lines.append([p])
-    lines.sort(key=lambda line: line[0]["lc"])
-    return "\n".join(" ".join(p["text"] for p in line) for line in lines)
+    # Reading order: by each line's height at the left margin, untilted.
+    left_x = min(p["left"] for p in pieces)
+    lines.sort(key=lambda line: line[0]["lc"] - slope * (line[0]["left"] - left_x))
+    return [
+        (" ".join(p["text"] for p in line), sum(p["score"] for p in line) / len(line))
+        for line in lines
+    ]
 
 
-def _ocr_rapid(image) -> str:
+def _line_sim(a: str, b: str) -> float:
+    ka = re.sub(r"[^a-z0-9]", "", a.lower())
+    kb = re.sub(r"[^a-z0-9]", "", b.lower())
+    sa = {ka[i : i + 3] for i in range(max(0, len(ka) - 2))}
+    sb = {kb[i : i + 3] for i in range(max(0, len(kb) - 2))}
+    return len(sa & sb) / len(sa | sb) if sa and sb else float(ka == kb)
+
+
+def _merge_passes(a: list[tuple[str, float]], b: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Merge two OCR readings of the same photo, line by line.
+
+    Lines both passes read are matched up and the more confident reading wins;
+    a line only one pass caught (often the top or bottom line, at the photo's
+    edge) is kept in its place.
+    """
+    out: list[tuple[str, float]] = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if _line_sim(a[i][0], b[j][0]) >= 0.45:
+            out.append(a[i] if a[i][1] >= b[j][1] else b[j])
+            i, j = i + 1, j + 1
+        elif any(_line_sim(a[i][0], b[k][0]) >= 0.45 for k in range(j + 1, min(j + 3, len(b)))):
+            out.append(b[j])  # a line only pass B caught
+            j += 1
+        elif any(_line_sim(a[k][0], b[j][0]) >= 0.45 for k in range(i + 1, min(i + 3, len(a)))):
+            out.append(a[i])  # a line only pass A caught
+            i += 1
+        else:
+            out.append(a[i] if a[i][1] >= b[j][1] else b[j])
+            i, j = i + 1, j + 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out
+
+
+def _ocr_rapid(image) -> list[tuple[str, float]]:
     import numpy as np
 
     engine = _rapid()
     if engine is None:
         raise ExtractError(NO_OCR_MESSAGE)
-    arr = np.asarray(image.convert("RGB"))
-    out = engine(arr)
+    out = engine(np.asarray(image.convert("RGB")))
     if _rapid_kind == "v2":
         boxes = getattr(out, "boxes", None)
         txts = getattr(out, "txts", None)
+        scores = getattr(out, "scores", None) or [None] * len(txts or [])
         if boxes is None or txts is None:
-            return ""
-        return _lines_from_boxes([(b.tolist() if hasattr(b, "tolist") else b, t) for b, t in zip(boxes, txts)])
+            return []
+        return _build_lines([
+            (b.tolist() if hasattr(b, "tolist") else b, t, sc) for b, t, sc in zip(boxes, txts, scores)
+        ])
     result = out[0] if isinstance(out, tuple) else out
-    return _lines_from_boxes([(item[0], item[1]) for item in (result or [])])
+    return _build_lines([(item[0], item[1], item[2] if len(item) > 2 else None) for item in (result or [])])
 
 
 def _ocr_tesseract(image) -> str:
@@ -182,23 +246,43 @@ def _ocr_tesseract(image) -> str:
     return pytesseract.image_to_string(image.convert("L"), config="--psm 6")
 
 
-def _prepare(image):
-    from PIL import ImageOps
+def _prepare(image, target_side: int | None = None, pad: int | None = None):
+    from PIL import Image, ImageOps
 
     image = ImageOps.exif_transpose(image)  # phone photos carry their rotation in EXIF
     if max(image.size) > _MAX_SIDE:
         image.thumbnail((_MAX_SIDE, _MAX_SIDE))
+    elif max(image.size) < (target_side or _MIN_SIDE):
+        # WhatsApp shrinks photos to ~700-1600px; the small print in them reads
+        # noticeably better (fewer dropped letters) after enlarging.
+        scale = min(3.0, (target_side or _MIN_SIDE) / max(image.size))
+        image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
     # Stretch contrast: dim or unevenly lit photos otherwise lose whole lines in
     # text detection. Grey + autocontrast also drops paper tint and shadows.
-    return ImageOps.autocontrast(image.convert("L"), cutoff=1).convert("RGB")
+    image = ImageOps.autocontrast(image.convert("L"), cutoff=1)
+    # A white margin: text detection can miss lines that touch the photo's edge.
+    if pad is None:
+        pad = max(24, min(image.size) // 25)
+    if pad:
+        image = ImageOps.expand(image, border=pad, fill=255)
+    return image.convert("RGB")
 
 
 def _ocr_image(image) -> str:
     engine = ocr_engine()
     if not engine:
         raise ExtractError(NO_OCR_MESSAGE)
-    image = _prepare(image)
-    text = _ocr_rapid(image) if engine == "rapidocr" else _ocr_tesseract(image)
+    if engine == "tesseract":
+        text = _ocr_tesseract(_prepare(image))
+    elif max(image.size) < _MIN_SIDE:
+        # Small (e.g. WhatsApp) photos: which lines near the edges get detected
+        # flips with tiny changes in size and margin, so read twice with
+        # different preparations and merge. Costs ~2 s more per photo.
+        first = _ocr_rapid(_prepare(image, target_side=_MIN_SIDE, pad=0))
+        second = _ocr_rapid(_prepare(image, target_side=int(_MIN_SIDE * 0.9), pad=60))
+        text = "\n".join(t for t, _ in _merge_passes(first, second))
+    else:
+        text = "\n".join(t for t, _ in _ocr_rapid(_prepare(image)))
     # RapidOCR's default model also reads Chinese and returns full-width
     # punctuation ("？", "（", "，"); NFKC maps those to plain ASCII.
     return unicodedata.normalize("NFKC", text)

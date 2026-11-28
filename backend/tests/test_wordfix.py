@@ -10,8 +10,17 @@ def test_run_together_words_are_split():
 
 def test_small_merges_and_boundaries():
     assert fix_spacing("5.What isdemandpaging?[2]", SYLLABUS) == "5.What is demand paging?[2]"
-    assert fix_spacing("What isa container?Give two examples.", SYLLABUS) == "What is a container? Give two examples."
-    assert fix_spacing("processesP1=5,P2=3 ms.Calculate", SYLLABUS) == "processes P1=5,P2=3 ms. Calculate"
+    # Once a line is run together, boundary rules apply too.
+    assert fix_spacing("A doorsensormonitorsthebuzzer, processesP1=5 ms.Calculate", SYLLABUS).endswith(
+        "processes P1=5 ms. Calculate"
+    )
+
+
+def test_text_that_is_mostly_spaced_is_not_touched():
+    # Small slips in otherwise normal text are left as they are: fixing them
+    # risks breaking real words, and they barely affect topic matching.
+    text = "What isa container?Give two examples."
+    assert fix_spacing(text, SYLLABUS) == text
 
 
 def test_real_words_and_acronyms_are_left_alone():
@@ -31,3 +40,8 @@ def test_unknown_single_words_stay_whole():
 
 def test_plurals_of_known_words_stay_whole():
     assert fix_spacing("Explain virtual machines and containers.", SYLLABUS) == "Explain virtual machines and containers."
+
+
+def test_well_spaced_ocr_text_is_left_alone():
+    text = "Explain why SysTick is preferred. Determine the processor mode. A door sensor gives 1. Write statements to configure PA7."
+    assert fix_spacing(text, SYLLABUS) == text

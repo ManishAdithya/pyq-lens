@@ -1,4 +1,4 @@
-import type { Analysis, Health, Paper, Question, Subject } from './types'
+import type { Analysis, BatchGrouping, Health, Paper, PageRead, Question, Subject } from './types'
 
 const KEY_STORAGE = 'pyqlens.uploadKey'
 
@@ -75,4 +75,16 @@ export const api = {
   deleteQuestion: (id: number) => request<void>('DELETE', `/questions/${id}`),
 
   analysis: (subjectId: number) => request<Analysis>('GET', `/subjects/${subjectId}/analysis`),
+
+  // Photo batches: read each photo, get a suggested split into papers, save each paper.
+  readPage: (subjectId: number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<PageRead>('POST', `/subjects/${subjectId}/read`, form)
+  },
+  groupPages: (texts: string[]) => request<BatchGrouping>('POST', '/group', { texts }),
+  paperFromPages: (
+    subjectId: number,
+    body: { year: number; label: string; texts: string[]; filenames: string[]; ocr_used: boolean },
+  ) => request<Paper>('POST', `/subjects/${subjectId}/papers/from-pages`, body),
 }

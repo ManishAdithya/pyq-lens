@@ -116,3 +116,31 @@ def test_several_files_become_one_paper(client):
     assert body["question_count"] == 3
     assert body["filename"] == "p1.txt (+1 more)"
     assert len(client.get("/api/subjects").json()) >= 1
+
+
+def test_batch_read_group_and_save(client):
+    sid = client.post("/api/subjects", json={"name": "Batch"}).json()["id"]
+    header_a = "B.Tech MID-TERM Examination\nSemester 6\nAcademic Year (2025-2026)\nMaximum Marks: 50\nQ1. Explain the bit-band region. [4 Marks]\nQ2. Explain thread mode and handler mode. [4 Marks]"
+    header_b = "B.Tech END-SEMESTER Examination\nSemester 5\nAcademic Year (2026-2027)\nDuration - 2 Hours\nQ1. Explain SysTick. [5 Marks]"
+    cont_a = "Q3. Explain the link register in exception handling. [6 Marks]"
+    texts = []
+    for name, body in [("a1.txt", header_a), ("b1.txt", header_b), ("a2.txt", cont_a)]:
+        r = client.post(f"/api/subjects/{sid}/read", files={"file": (name, body.encode(), "text/plain")})
+        assert r.status_code == 200, r.text
+        texts.append(r.json()["text"])
+    # Nothing saved yet.
+    assert client.get(f"/api/subjects/{sid}/papers").json() == []
+
+    g = client.post("/api/group", json={"texts": texts}).json()
+    assert [grp["label"] for grp in g["groups"]] == ["Mid-Term Sem 6 2025-26", "End-Sem Sem 5 2026-27"]
+    assert [grp["year"] for grp in g["groups"]] == [2026, 2026]
+    assert g["groups"][0]["pages"] == [0, 2]
+
+    for grp in g["groups"]:
+        r = client.post(
+            f"/api/subjects/{sid}/papers/from-pages",
+            json={"year": grp["year"], "label": grp["label"], "texts": [texts[i] for i in grp["pages"]]},
+        )
+        assert r.status_code == 201, r.text
+    papers = client.get(f"/api/subjects/{sid}/papers").json()
+    assert sorted(p["question_count"] for p in papers) == [1, 3]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { Paper, Question } from '../types'
+import PhotoBatch from './PhotoBatch'
 
 interface Pending {
   file: File
@@ -34,15 +35,12 @@ function guessFromName(name: string): { year: string; label: string } {
 export default function Papers({ subjectId, onChange }: { subjectId: number; onChange: () => Promise<void> }) {
   const [papers, setPapers] = useState<Paper[] | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
+  const [batch, setBatch] = useState<{ id: number; files: File[] } | null>(null)
   const [error, setError] = useState('')
   const [notices, setNotices] = useState<string[]>([])
   const [pasteOpen, setPasteOpen] = useState(false)
   const [openPaper, setOpenPaper] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
-  // Several photos of one paper (one per page) are uploaded together as one paper.
-  const [combine, setCombine] = useState(false)
-  const [groupYear, setGroupYear] = useState('')
-  const [groupLabel, setGroupLabel] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -60,53 +58,17 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
   function addFiles(files: FileList | File[]) {
     // Name order = capture order for phone photos, which is usually page order.
     const added = Array.from(files).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-    const list = added.map((file) => ({ file, ...guessFromName(file.name), status: 'waiting' as const }))
-    const next = [...pending.filter((x) => x.status !== 'done'), ...list]
-    setPending(next)
-    if (next.length >= 2 && next.every((x) => isImage(x.file))) {
-      setCombine(true)
-      const guess = next.map((x) => x.year).find(Boolean) ?? ''
-      if (!groupYear) setGroupYear(guess)
+    const images = added.filter(isImage)
+    const others = added.filter((f) => !isImage(f))
+    if (images.length) {
+      // Photos go through "read, sort into papers, review". A new pick replaces
+      // an unsaved batch, so the screen never mixes two piles.
+      setBatch({ id: Date.now(), files: images })
     }
-  }
-
-  function move(i: number, dir: -1 | 1) {
-    setPending((p) => {
-      const j = i + dir
-      if (j < 0 || j >= p.length) return p
-      const copy = [...p]
-      ;[copy[i], copy[j]] = [copy[j], copy[i]]
-      return copy
-    })
-  }
-
-  async function uploadCombined() {
-    setError('')
-    setNotices([])
-    if (!/^\d{4}$/.test(groupYear)) {
-      setError('Enter the exam year for this paper (for example 2023).')
-      return
+    if (others.length) {
+      const list = others.map((file) => ({ file, ...guessFromName(file.name), status: 'waiting' as const }))
+      setPending((p) => [...p.filter((x) => x.status !== 'done'), ...list])
     }
-    const items = pending.filter((p) => p.status !== 'done')
-    setPending((p) => p.map((x) => (x.status === 'done' ? x : { ...x, status: 'uploading', message: undefined })))
-    const form = new FormData()
-    items.forEach((x) => form.append('files', x.file))
-    form.append('year', groupYear)
-    form.append('label', groupLabel || groupYear)
-    try {
-      const paper = await api.uploadPaper(subjectId, form)
-      const msg = `${paper.question_count} questions found${paper.ocr_used ? ' (OCR)' : ''}`
-      setPending((p) => p.map((x, i) => (x.status === 'uploading' ? { ...x, status: 'done', message: i === 0 ? msg : 'Done' } : x)))
-      setNotices(paper.warnings ?? [])
-      setGroupYear('')
-      setGroupLabel('')
-      setCombine(false)
-    } catch (e) {
-      const message = (e as Error).message
-      setPending((p) => p.map((x) => (x.status === 'uploading' ? { ...x, status: 'error', message } : x)))
-    }
-    await load()
-    await onChange()
   }
 
   function update(i: number, patch: Partial<Pending>) {
@@ -155,7 +117,6 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
 
   const busy = pending.some((p) => p.status === 'uploading')
   const toUpload = pending.filter((p) => p.status !== 'done').length
-  const grouped = combine && toUpload >= 2
 
   return (
     <div className="stack">
@@ -180,9 +141,10 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
           tabIndex={0}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
         >
-          <strong>Drop PDFs here or click to choose</strong>
+          <strong>Drop PDFs or photos here, or click to choose</strong>
           <span className="muted small">
-            PDFs, phone photos of each page, or .txt files, up to 15 MB each. Pick several at once.
+            Photos of several papers at once are fine: they are read and sorted into papers for you to check. PDFs and .txt
+            files too, up to 15 MB each.
           </span>
           <input
             ref={inputRef}
@@ -197,54 +159,34 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
           />
         </div>
 
+        {batch && (
+          <PhotoBatch
+            key={batch.id}
+            subjectId={subjectId}
+            files={batch.files}
+            onSaved={async () => {
+              await load()
+              await onChange()
+            }}
+            onClose={() => setBatch(null)}
+          />
+        )}
+
         {pending.length > 0 && (
           <>
-            {toUpload >= 2 && (
-              <label className="toggle">
-                <input type="checkbox" checked={combine} disabled={busy} onChange={(e) => setCombine(e.target.checked)} />
-                <span>
-                  <strong>These are pages of one paper</strong>
-                  <em>Turn on for phone photos of a single paper, one photo per page. They are read in the order below.</em>
-                </span>
-              </label>
-            )}
-            {grouped && (
-              <div className="group-fields">
-                <label className="field">
-                  <span>Exam year</span>
-                  <input
-                    className="year-input"
-                    value={groupYear}
-                    inputMode="numeric"
-                    maxLength={4}
-                    placeholder="2023"
-                    disabled={busy}
-                    onChange={(e) => setGroupYear(e.target.value.replace(/\D/g, ''))}
-                  />
-                </label>
-                <label className="field grow">
-                  <span>Label</span>
-                  <input value={groupLabel} placeholder="May 2023 End Sem" disabled={busy} onChange={(e) => setGroupLabel(e.target.value)} />
-                </label>
-              </div>
-            )}
             <table className="table compact">
               <thead>
                 <tr>
-                  <th>{grouped ? 'Page' : 'File'}</th>
-                  {!grouped && <th>Year</th>}
-                  {!grouped && <th>Label</th>}
+                  <th>File</th>
+                  <th>Year</th>
+                  <th>Label</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {pending.map((p, i) => (
                   <tr key={i}>
-                    <td className="filename">
-                      {grouped && <span className="page-n">{i + 1}</span>}
-                      {p.file.name}
-                    </td>
-                    {!grouped && (
+                    <td className="filename">{p.file.name}</td>
                     <td>
                       <input
                         className="year-input"
@@ -256,8 +198,6 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
                         aria-label="Year"
                       />
                     </td>
-                    )}
-                    {!grouped && (
                     <td>
                       <input
                         value={p.label}
@@ -267,19 +207,8 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
                         aria-label="Label"
                       />
                     </td>
-                    )}
                     <td className={`status ${p.status}`}>
                       {p.status === 'uploading' ? 'Reading…' : p.message ?? ''}
-                      {grouped && p.status === 'waiting' && (
-                        <>
-                          <button className="link" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
-                            ↑
-                          </button>
-                          <button className="link" disabled={i === pending.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
-                            ↓
-                          </button>
-                        </>
-                      )}
                       {p.status === 'waiting' && (
                         <button className="link" onClick={() => setPending((x) => x.filter((_, j) => j !== i))}>
                           Remove
@@ -291,21 +220,11 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
               </tbody>
             </table>
             <div className="row gap">
-              <button className="btn primary" disabled={busy || toUpload === 0} onClick={grouped ? uploadCombined : uploadAll}>
-                {busy
-                  ? 'Reading…'
-                  : grouped
-                    ? `Upload as 1 paper (${toUpload} pages)`
-                    : `Upload ${toUpload} paper${toUpload === 1 ? '' : 's'}`}
+              <button className="btn primary" disabled={busy || toUpload === 0} onClick={uploadAll}>
+                {busy ? 'Reading…' : `Upload ${toUpload} paper${toUpload === 1 ? '' : 's'}`}
               </button>
               {!busy && (
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setPending([])
-                    setCombine(false)
-                  }}
-                >
+                <button className="btn" onClick={() => setPending([])}>
                   Clear
                 </button>
               )}

@@ -18,7 +18,7 @@ from . import analysis
 from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, UPLOAD_KEY
 from .db import Paper, Question, SessionLocal, Subject, init_db
 from .extract import ExtractError, extract_file, ocr_available, ocr_engine
-from .pages import drop_overlap_duplicates, order_pages
+from .pages import drop_overlap_duplicates, group_pages, order_pages
 from .splitter import split_questions
 from .wordfix import build_vocab, fix_spacing
 
@@ -218,6 +218,13 @@ async def upload_paper(
     else:
         raise HTTPException(422, "Upload a file or paste the paper's text.")
 
+    return _create_paper(db, subject_id, year, label, raw, filename, pages, ocr_used, warnings)
+
+
+def _create_paper(
+    db: Session, subject_id: int, year: int, label: str, raw: str,
+    filename: str, pages: int, ocr_used: bool, warnings: list[str],
+) -> dict:
     parsed = split_questions(raw)
     parsed, dropped = drop_overlap_duplicates(parsed)
     if dropped:
@@ -241,6 +248,61 @@ async def upload_paper(
     db.add(paper)
     db.commit()
     return {**_paper_dict(paper, len(parsed)), "warnings": warnings}
+
+
+# ------------------------------------------------- batch: photos of several papers
+#
+# 1. POST /read  once per photo (so the UI can show progress and no single
+#    request runs long enough to hit a free host's timeout),
+# 2. POST /group with all the texts: suggests which photos form which paper,
+# 3. POST /papers/from-pages once per paper the user confirms.
+
+
+class GroupIn(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=MAX_PAGES * 3)
+
+
+class PagesIn(BaseModel):
+    year: int = Field(ge=1950, le=2100)
+    label: str = Field(default="", max_length=120)
+    texts: list[str] = Field(min_length=1, max_length=MAX_PAGES)
+    filenames: list[str] = Field(default_factory=list, max_length=MAX_PAGES)
+    ocr_used: bool = False
+
+
+@app.post("/api/subjects/{subject_id}/read", dependencies=[Depends(require_key)])
+async def read_page(subject_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
+    """Read one photo / PDF / text file and return its text without saving anything."""
+    subject = _get(db, Subject, subject_id)
+    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
+    try:
+        extracted = await run_in_threadpool(extract_file, file.filename or "upload", data)
+    except ExtractError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    text = extracted.text
+    if extracted.ocr_used:
+        vocab = build_vocab(subject.syllabus, *(q.text for p in subject.papers for q in p.questions))
+        text = fix_spacing(text, vocab)
+    return {"text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings}
+
+
+@app.post("/api/group")
+def group(body: GroupIn) -> dict:
+    """Suggest which page texts belong to which paper (nothing is saved)."""
+    return group_pages(body.texts)
+
+
+@app.post("/api/subjects/{subject_id}/papers/from-pages", dependencies=[Depends(require_key)], status_code=201)
+def create_from_pages(subject_id: int, body: PagesIn, db: Session = Depends(get_db)) -> dict:
+    """Save one paper from page texts already read with /read, in the order given."""
+    _get(db, Subject, subject_id)
+    names = [n for n in body.filenames if n]
+    filename = names[0] if len(names) == 1 else (f"{names[0]} (+{len(names) - 1} more)" if names else "")
+    return _create_paper(
+        db, subject_id, body.year, body.label, "\n".join(body.texts), filename, len(body.texts), body.ocr_used, []
+    )
 
 
 @app.patch("/api/papers/{paper_id}", dependencies=[Depends(require_key)])
