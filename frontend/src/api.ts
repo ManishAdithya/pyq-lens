@@ -1,3 +1,4 @@
+import { serverAnswered, serverWaking } from './serverStatus'
 import type { Analysis, BatchGrouping, Health, Paper, PageRead, Question, Subject } from './types'
 
 let getToken: (() => Promise<string | undefined>) | undefined
@@ -18,6 +19,16 @@ export function setOcrHelper(url: string | undefined) {
 export function warmOcrHelper() {
   if (ocrHelper) void fetch(`${ocrHelper}/api/health`, { cache: 'no-store' }).catch(() => undefined)
 }
+
+// Data requests (GETs) normally answer in about a second. One that takes this
+// long is almost always Render waking the server up, so show the toast.
+const WAKING_AFTER_MS = 5000
+// While waking, Render answers with its own HTML loading page; keep retrying
+// for up to this long (waking takes about a minute).
+const WAKING_GIVE_UP_MS = 150_000
+const RETRY_EVERY_MS = 4000
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export class ApiError extends Error {
   status: number
@@ -50,7 +61,31 @@ async function request<T>(
     payload = JSON.stringify(body)
   }
 
-  const res = await fetch(`${base}/api${path}`, { method, headers, body: payload, cache: 'no-store', signal })
+  const mainServer = base === ''
+  const started = Date.now()
+  let res: Response
+  for (;;) {
+    // Photo reading is slow on purpose (OCR), so only GETs count as "slow".
+    const slow = mainServer && method === 'GET' ? setTimeout(serverWaking, WAKING_AFTER_MS) : undefined
+    try {
+      res = await fetch(`${base}/api${path}`, { method, headers, body: payload, cache: 'no-store', signal })
+    } finally {
+      clearTimeout(slow)
+    }
+    if (!mainServer) break
+    // This server never answers /api with HTML, so an HTML reply is Render's
+    // loading page: the request never reached PYQ Lens and is safe to resend.
+    const renderPage = (res.headers.get('content-type') ?? '').includes('text/html')
+    // 502-504 while a new version deploys; only GETs are retried for these.
+    const restarting = method === 'GET' && [502, 503, 504].includes(res.status)
+    if ((renderPage || restarting) && Date.now() - started < WAKING_GIVE_UP_MS) {
+      serverWaking()
+      await pause(RETRY_EVERY_MS)
+      continue
+    }
+    serverAnswered()
+    break
+  }
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`

@@ -45,8 +45,13 @@ export default function HostedNotice({
             </>
           ) : (
             <>
-              <strong>Photos are slow.</strong> The free server has a small share of one CPU, so each photo takes 20–40
-              seconds, and everyone's photos wait in one queue. PDFs are almost instant.
+              <strong>PDFs are fine, photos are slow.</strong> Uploading PYQs as PDFs is not an issue, but if you have
+              them as pictures, each picture takes 20–40 seconds to process here. It's better to host PYQ Lens on your
+              own computer: the{' '}
+              <a href={LOCAL_GUIDE} target="_blank" rel="noreferrer">
+                instructions are on the GitHub page
+              </a>{' '}
+              and it's very easy to set up.
             </>
           )}
         </li>
@@ -69,13 +74,15 @@ export default function HostedNotice({
           your account. Photos are not kept. Don't upload anything private.
         </li>
       </ul>
-      <p className="hosted-notice-local">
-        For much faster results, run PYQ Lens on your own computer:{' '}
-        <a href={LOCAL_GUIDE} target="_blank" rel="noreferrer">
-          setup guide on GitHub
-        </a>
-        .
-      </p>
+      {fastPhotos && (
+        <p className="hosted-notice-local">
+          For much faster results, run PYQ Lens on your own computer:{' '}
+          <a href={LOCAL_GUIDE} target="_blank" rel="noreferrer">
+            setup guide on GitHub
+          </a>
+          .
+        </p>
+      )}
       <label className="hosted-notice-accept">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span>I have read these limits and accept them.</span>

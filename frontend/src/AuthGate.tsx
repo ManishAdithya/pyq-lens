@@ -6,6 +6,7 @@ import App from './App'
 import { closeAllBatches } from './batchStore'
 import HostedNotice, { acceptNotice, noticeAccepted } from './components/HostedNotice'
 import { Logo } from './components/Icon'
+import ServerToast from './components/ServerToast'
 
 /** Seconds-since-epoch expiry from a JWT, or 0 if it can't be read. */
 function tokenExpiry(token: string): number {
@@ -328,6 +329,15 @@ function Account({ client, site }: { client: AuthClient; site: Site }) {
 }
 
 export default function AuthGate() {
+  return (
+    <>
+      <Gate />
+      <ServerToast />
+    </>
+  )
+}
+
+function Gate() {
   const [client, setClient] = useState<AuthClient | null>()
   const [site, setSite] = useState<Site>({ notice: false, fastPhotos: false })
   const [error, setError] = useState('')
