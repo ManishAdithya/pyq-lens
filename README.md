@@ -56,7 +56,7 @@ React dashboard
 | Analysis | scikit-learn (TF-IDF, cosine similarity, agglomerative clustering). sentence-transformers is optional |
 | Database | SQLite locally, Postgres on [Neon](https://neon.com) when hosted |
 | Sign-in | Neon Auth (email and password); the API checks each request's token |
-| Frontend | React + TypeScript + Vite, plain CSS, light and dark mode |
+| Frontend | React + TypeScript + Vite, plain CSS (dark theme) |
 | Hosting | [Render](https://render.com) Free web service, optional OCR helper on [Modal](https://modal.com) |
 
 ## Run it on your computer

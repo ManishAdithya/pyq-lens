@@ -38,11 +38,15 @@ export default function Papers({
   subjectId,
   onChange,
   incoming,
+  onIncomingTaken,
 }: {
   subjectId: number
   onChange: () => Promise<void>
   // Files picked with the "Upload papers" button in the page header.
   incoming?: { id: number; files: File[] } | null
+  // Called once those files are in the list, so the page forgets them and
+  // they don't come back every time this tab is opened again.
+  onIncomingTaken?: () => void
 }) {
   const [papers, setPapers] = useState<Paper[] | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
@@ -71,6 +75,7 @@ export default function Papers({
     if (incoming && incoming.id !== lastIncoming.current) {
       lastIncoming.current = incoming.id
       addFiles(incoming.files)
+      onIncomingTaken?.()
     }
   }, [incoming]) // eslint-disable-line react-hooks/exhaustive-deps
 
