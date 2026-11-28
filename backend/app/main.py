@@ -21,7 +21,9 @@ from sqlalchemy.orm import Session, lazyload
 
 from . import analysis
 from .auth import current_owner
-from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL
+from .config import (
+    CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL, OCR_ONLY, OCR_SERVICE_URL,
+)
 from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
 from .figures import MARKER_RE as FIG_MARKER
 from .extract import ExtractError, extract_file, ocr_available, ocr_engine
@@ -33,11 +35,20 @@ from .wordfix import build_vocab, fix_spacing, looks_run_together
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_db()
+    if not OCR_ONLY:  # an OCR helper has no database
+        init_db()
     yield
 
 
 app = FastAPI(title="PYQ Lens", version="0.1.0", lifespan=lifespan)
+
+if OCR_ONLY:
+    @app.middleware("http")
+    async def _ocr_helper_routes_only(request, call_next):
+        # As an OCR helper, only health and OCR exist; everything else 404s.
+        if request.method != "OPTIONS" and request.url.path not in ("/api/health", "/api/ocr"):
+            return Response(status_code=404)
+        return await call_next(request)
 if CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"]
@@ -134,7 +145,12 @@ def _get(db: Session, model, obj_id: int, shallow: bool = False):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine(), "auth_url": NEON_AUTH_BASE_URL}
+    return {
+        "ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine(), "auth_url": NEON_AUTH_BASE_URL,
+        # Where the browser should send photos to be read ("" = this server).
+        "ocr_url": OCR_SERVICE_URL,
+        "ocr_only": OCR_ONLY,
+    }
 
 
 @app.get("/api/subjects")
@@ -349,6 +365,30 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
         full = _get(db, Subject, subject_id)
         vocab = build_vocab(full.syllabus, *(q.text for p in full.papers for q in p.questions))
         text = fix_spacing(text, vocab)
+    return {
+        "text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings,
+        "figures": [
+            {"id": f.id, "src": "data:image/jpeg;base64," + base64.b64encode(f.jpeg).decode()}
+            for f in extracted.figures
+        ],
+    }
+
+
+@app.post("/api/ocr", dependencies=[Depends(current_owner)])
+async def ocr_file(file: UploadFile = File(...)) -> dict:
+    """Read one photo / PDF / text file. No database: this is what an OCR
+    helper serves. Same response as /read (spaces repaired with the general
+    vocabulary only, since the helper can't see the subject's questions)."""
+    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
+    try:
+        extracted = await run_in_threadpool(extract_file, file.filename or "upload", data)
+    except ExtractError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    text = extracted.text
+    if extracted.ocr_used and looks_run_together(text):
+        text = fix_spacing(text, build_vocab())
     return {
         "text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings,
         "figures": [

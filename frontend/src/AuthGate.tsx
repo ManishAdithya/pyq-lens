@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createAuthClient } from '@neon/auth'
 import { BetterAuthReactAdapter } from '@neon/auth/react/adapters'
-import { api, setTokenProvider } from './api'
+import { api, setOcrHelper, setTokenProvider } from './api'
 import App from './App'
 import { closeAllBatches } from './batchStore'
 import { Logo } from './components/Icon'
@@ -284,8 +284,9 @@ export default function AuthGate() {
     let active = true
     void api
       .health()
-      .then(({ auth_url }) => {
+      .then(({ auth_url, ocr_url }) => {
         if (active) {
+          setOcrHelper(ocr_url)
           const authClient = auth_url ? createClient(auth_url) : null
           setClient(() => authClient)
         }

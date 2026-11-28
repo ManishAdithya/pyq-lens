@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import fitz  # PyMuPDF
 
-from .config import OCR_DET_SIDE, OCR_PASSES, OCR_REC_BATCH, TESSERACT_CMD
+from .config import OCR_DET_SIDE, OCR_PASSES, OCR_REC_BATCH, OCR_THREADS, TESSERACT_CMD
 
 # A page with fewer real characters than this is treated as a scan.
 _MIN_TEXT_CHARS = 40
@@ -76,7 +76,7 @@ def _rapid():
             params: dict = {
                 # One thread each: predictable memory, and Render Free has a
                 # fraction of one CPU anyway.
-                "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                "EngineConfig.onnxruntime.intra_op_num_threads": OCR_THREADS,
                 "EngineConfig.onnxruntime.inter_op_num_threads": 1,
             }
             if OCR_DET_SIDE:

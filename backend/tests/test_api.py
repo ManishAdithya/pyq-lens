@@ -234,3 +234,13 @@ def test_analysis_is_cached_until_the_subject_changes(client):
     assert client.get(f"/api/subjects/{sid}/analysis").json()["paper_count"] == 1
     client.patch(f"/api/subjects/{sid}", json={"syllabus": "Memory: paging, thrashing"})
     assert client.get(f"/api/subjects/{sid}/analysis").json()["mode"] == "syllabus"
+
+
+def test_ocr_endpoint_reads_without_touching_subjects(client):
+    r = client.post("/api/ocr", files={"file": ("p.txt", b"1. Explain paging. [5]\n2. What is a TLB? [2]", "text/plain")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["text"].startswith("1. Explain paging.")
+    assert body["figures"] == [] and body["ocr_used"] is False
+    health = client.get("/api/health").json()
+    assert health["ocr_url"] == "" and health["ocr_only"] is False

@@ -6,6 +6,19 @@ export function setTokenProvider(provider: typeof getToken) {
   getToken = provider
 }
 
+// Optional OCR helper (e.g. a free Hugging Face Space with more CPU than the
+// main server). Photos are read there when it answers; otherwise here.
+let ocrHelper = ''
+
+export function setOcrHelper(url: string | undefined) {
+  ocrHelper = (url ?? '').replace(/\/+$/, '')
+}
+
+/** Wake a sleeping helper early (no sign-in needed for /health). */
+export function warmOcrHelper() {
+  if (ocrHelper) void fetch(`${ocrHelper}/api/health`, { cache: 'no-store' }).catch(() => undefined)
+}
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -14,7 +27,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, responseType: 'json' | 'blob' = 'json'): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  responseType: 'json' | 'blob' = 'json',
+  base = '',
+  signal?: AbortSignal,
+): Promise<T> {
   const headers: Record<string, string> = {}
   if (getToken && path !== '/health') {
     const token = await getToken()
@@ -30,7 +50,7 @@ async function request<T>(method: string, path: string, body?: unknown, response
     payload = JSON.stringify(body)
   }
 
-  const res = await fetch(`/api${path}`, { method, headers, body: payload, cache: 'no-store' })
+  const res = await fetch(`${base}/api${path}`, { method, headers, body: payload, cache: 'no-store', signal })
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
@@ -77,9 +97,23 @@ export const api = {
   analysis: (subjectId: number) => request<Analysis>('GET', `/subjects/${subjectId}/analysis`),
 
   // Photo batches: read each photo, get a suggested split into papers, save each paper.
-  readPage: (subjectId: number, file: File) => {
+  readPage: async (subjectId: number, file: File): Promise<PageRead> => {
     const form = new FormData()
     form.append('file', file)
+    if (ocrHelper) {
+      // A sleeping helper takes ~1 min to wake; after 3 minutes give up on it.
+      const timeout = new AbortController()
+      const timer = setTimeout(() => timeout.abort(), 180_000)
+      try {
+        return { ...(await request<PageRead>('POST', '/ocr', form, 'json', ocrHelper, timeout.signal)), helper: true }
+      } catch (e) {
+        // A file the helper read and rejected (bad image, too large) would fail
+        // here too; anything else (asleep, down, network) falls back.
+        if (e instanceof ApiError && (e.status === 413 || e.status === 422)) throw e
+      } finally {
+        clearTimeout(timer)
+      }
+    }
     return request<PageRead>('POST', `/subjects/${subjectId}/read`, form)
   },
   groupPages: (texts: string[]) => request<BatchGrouping>('POST', '/group', { texts }),

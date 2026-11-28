@@ -16,6 +16,11 @@ services:
         sync: false
       - key: NEON_AUTH_JWKS_URL
         sync: false
+      # Optional: URL of the OCR helper Space (see hf-space/README.md), e.g.
+      # https://<username>-pyq-lens-ocr.hf.space. Photos are read there (2 full
+      # CPUs) and fall back to this server if it is asleep or down.
+      - key: OCR_SERVICE_URL
+        sync: false
       # RapidOCR is what reads phone photos well (and turns sideways pages
       # upright, keeps diagrams). With the limits below it peaks around
       # 460 MB, inside Render Free's 512 MB. Render passes this to the

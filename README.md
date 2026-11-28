@@ -121,6 +121,20 @@ The Free deployment uses RapidOCR, the same engine as local runs, so photos are 
 
 The server also reads one photo at a time, so two uploads at once can't exceed the memory limit. Expect roughly 30–60 seconds per photo on Render Free. Digital PDFs need no OCR and are almost instant. For faster OCR, any host with 1 GB+ of RAM and a full CPU can drop these limits.
 
+### Faster photo reading with a free OCR helper
+
+A free [Hugging Face Space](https://huggingface.co/spaces) has 2 vCPUs and 16 GB of RAM, so it reads photos many times faster than Render Free. It can serve as an OCR helper: the same code runs in OCR-only mode (`PYQ_OCR_ONLY=1`), where only `/api/health` and `/api/ocr` exist. It has no database, stores nothing, and accepts only requests with a valid Neon sign-in token. The browser sends photos to it and falls back to Render if the helper is asleep or down.
+
+1. On Hugging Face, choose **New Space**. Pick the **Docker** SDK with a **Blank** template, **CPU basic (free)** hardware, and **Public** visibility so the browser can reach it. A name like `pyq-lens-ocr` works well.
+2. Upload the two files from [`hf-space/`](hf-space/) to the Space: `Dockerfile` and `README.md`. The Dockerfile builds from this GitHub repo.
+3. In the Space, open **Settings → Variables and secrets** and add these variables:
+   - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`: the same values as on Render
+   - `CORS_ORIGINS`: `https://pyq-lens.onrender.com`
+   - `PYQ_OCR_THREADS`: `2`
+4. Once the Space shows **Running**, set `OCR_SERVICE_URL` on Render to the Space's URL, for example `https://<username>-pyq-lens-ocr.hf.space`. Render redeploys.
+
+Free Spaces sleep after about 48 hours without use. The app wakes the helper as soon as photos are added; until it is awake, photos are read on Render.
+
 ## Writing a good syllabus
 
 The Syllabus tab has the biggest effect on accuracy. Put one topic per line, with optional keywords after a colon:

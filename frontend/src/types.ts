@@ -88,6 +88,8 @@ export interface Health {
   ok: boolean
   ocr: boolean
   auth_url: string
+  ocr_url?: string
+  ocr_only?: boolean
 }
 
 export interface PageRead {
@@ -96,6 +98,7 @@ export interface PageRead {
   ocr_used: boolean
   warnings: string[]
   figures?: { id: string; src: string }[]
+  helper?: boolean // read by the OCR helper rather than the main server
 }
 
 export interface PageInfo {
