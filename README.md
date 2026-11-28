@@ -18,7 +18,7 @@ Everything is free and open source. There are no paid APIs and no API keys.
 > **Photos are slow on the shared website (20–40 seconds each). On your own computer they take about 5–10 seconds.**
 >
 > [![Run it on your computer](https://img.shields.io/badge/%F0%9F%92%BB_Run_it_on_your_computer-step--by--step_guide-7c5cff?style=for-the-badge)](#run-it-on-your-computer)
-> [![Let an AI set it up for you](https://img.shields.io/badge/%F0%9F%A4%96_Too_lazy%3F-copy_a_prompt_for_your_AI-22d3ee?style=for-the-badge)](#let-an-ai-set-it-up-for-you)
+> [![Let an AI set it up for you](https://img.shields.io/badge/%F0%9F%A4%96_Too_lazy_to_set_up%3F-copy_a_prompt_for_your_AI-22d3ee?style=for-the-badge)](#let-an-ai-set-it-up-for-you)
 
 ![PYQ Lens demo](demo/pyq-lens-demo.gif)
 
@@ -76,7 +76,7 @@ There are two ways to set it up. **Docker** is the fewest steps. **Python + Node
 
 ### Let an AI set it up for you
 
-Too lazy to follow the steps? Copy the prompt below (click the copy icon at the top-right of the box) and paste it into ChatGPT, Claude, Gemini or any AI chat. It will walk you through the setup one step at a time and help if something goes wrong. If your AI can run commands on your computer (for example Claude Code, Cursor or GitHub Copilot in agent mode), it can do the whole setup for you.
+Too lazy to set up? Copy the prompt below (click the copy icon at the top-right of the box) and paste it into ChatGPT, Claude, Gemini or any AI chat. It will walk you through the setup one step at a time and help if something goes wrong. If your AI can run commands on your computer (for example Claude Code, Cursor or GitHub Copilot in agent mode), it can do the whole setup for you.
 
 ```text
 Help me run PYQ Lens on my own computer. It's a free, open-source web app

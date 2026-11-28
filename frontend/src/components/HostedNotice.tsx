@@ -46,7 +46,7 @@ export default function HostedNotice({
           <span aria-hidden="true">💻</span> Step-by-step setup guide
         </a>
         <a href={AI_PROMPT} target="_blank" rel="noreferrer">
-          <span aria-hidden="true">🤖</span> Too lazy? Copy a prompt for your AI
+          <span aria-hidden="true">🤖</span> Too lazy to set up? Copy a prompt for your AI
         </a>
       </div>
       <label className="hosted-notice-accept">
