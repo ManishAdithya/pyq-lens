@@ -6,7 +6,7 @@ export function setTokenProvider(provider: typeof getToken) {
   getToken = provider
 }
 
-// Optional OCR helper (e.g. a free Hugging Face Space with more CPU than the
+// Optional OCR helper (e.g. on Modal, with far more CPU than the
 // main server). Photos are read there when it answers; otherwise here.
 let ocrHelper = ''
 

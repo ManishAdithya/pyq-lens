@@ -16,9 +16,9 @@ services:
         sync: false
       - key: NEON_AUTH_JWKS_URL
         sync: false
-      # Optional: URL of the OCR helper Space (see hf-space/README.md), e.g.
-      # https://<username>-pyq-lens-ocr.hf.space. Photos are read there (2 full
-      # CPUs) and fall back to this server if it is asleep or down.
+      # Optional: URL of the OCR helper (see ocr-helper/README.md), e.g.
+      # https://<workspace>--pyq-lens-ocr-web.modal.run. Photos are read there
+      # (a full CPU core) and fall back to this server if it is asleep or down.
       - key: OCR_SERVICE_URL
         sync: false
       # RapidOCR is what reads phone photos well (and turns sideways pages

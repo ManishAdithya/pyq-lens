@@ -52,14 +52,14 @@ if (ON_RENDER or not DATABASE_URL.startswith("sqlite:") or NEON_AUTH_BASE_URL) a
 # PYQ_OCR_ONLY=1 runs this app as an OCR helper: only /api/health and
 # /api/ocr answer, nothing touches a database. The main app (OCR_SERVICE_URL)
 # sends photos to it when it has more CPU than the main server (e.g. a free
-# Hugging Face Space next to Render Free).
+# Modal container next to Render Free; see ocr-helper/).
 OCR_ONLY = os.getenv("PYQ_OCR_ONLY", "").strip().lower() in ("1", "true", "yes")
 OCR_SERVICE_URL = os.getenv("OCR_SERVICE_URL", "").strip().rstrip("/")
 if OCR_ONLY and not (NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL) and os.getenv("PYQ_OCR_ALLOW_ANON") != "1":
     # An OCR helper reachable on the internet must only serve signed-in users.
     raise RuntimeError("An OCR helper needs NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL to check sign-ins.")
 # ONNX threads per OCR run. Render Free has a fraction of one CPU (keep 1); a
-# Hugging Face Space has 2 vCPUs (set 2).
+# Modal core is 2 vCPUs (set 2).
 OCR_THREADS = max(1, int(os.getenv("PYQ_OCR_THREADS", "1") or 1))
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))

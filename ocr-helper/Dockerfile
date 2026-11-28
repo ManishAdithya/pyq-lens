@@ -1,11 +1,14 @@
-# PYQ Lens OCR helper for a Hugging Face Space (Docker SDK, free CPU: 2 vCPU, 16 GB).
+# PYQ Lens OCR helper as a plain Docker image, for any container host
+# (Google Cloud Run, a paid Hugging Face Space, a VPS ...). For Modal, use
+# modal_app.py instead.
 #
 # Builds straight from the GitHub repo and runs the app in OCR-only mode:
 # only /api/health and /api/ocr answer, nothing touches a database, and every
-# /api/ocr call must carry a valid Neon sign-in token (set the variables listed
-# in README.md under the Space's Settings).
-#
-# To pick up new code from GitHub: Space Settings -> Factory rebuild.
+# /api/ocr call must carry a valid Neon sign-in token. Set at runtime:
+#   NEON_AUTH_BASE_URL, NEON_AUTH_JWKS_URL  (same as the main app)
+#   CORS_ORIGINS=https://pyq-lens.onrender.com
+#   PYQ_OCR_THREADS=<number of CPUs>
+# The port comes from $PORT (Cloud Run sets 8080), defaulting to 7860.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
@@ -23,9 +26,8 @@ RUN git clone --depth 1 --branch "$REF" "$REPO" /src
 WORKDIR /src/backend
 RUN pip install --no-cache-dir -r requirements-ocr.txt
 
-# Spaces run containers as user 1000.
 RUN useradd -m -u 1000 user && mkdir -p /tmp/pyq && chown -R user /tmp/pyq
 USER user
 
 EXPOSE 7860
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 7860"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT}\""]
