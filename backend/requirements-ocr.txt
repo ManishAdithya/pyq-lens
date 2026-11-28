@@ -1,0 +1,4 @@
+# OCR for phone photos and scanned papers. No system program needed.
+# ~100 MB with onnxruntime and OpenCV. Without it, PDFs and pasted text still work.
+-r requirements.txt
+rapidocr_onnxruntime==1.4.4

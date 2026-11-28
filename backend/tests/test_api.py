@@ -1,6 +1,5 @@
 """End-to-end: upload the sample PDFs through the API and check the planted patterns."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -11,9 +10,7 @@ SAMPLES = Path(__file__).resolve().parents[2] / "samples"
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory):
-    os.environ["PYQ_DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
-    os.environ["FRONTEND_DIST"] = str(tmp_path_factory.mktemp("nofrontend") / "missing")
+def client():
     if not (SAMPLES / "OS_2024_May.pdf").exists():
         subprocess.run([sys.executable, str(SAMPLES / "make_samples.py")], check=True)
 
@@ -103,3 +100,19 @@ def test_fading_topic_is_not_due(client):
     topics = {t["name"]: t for t in client.get(f"/api/subjects/{sid}/analysis").json()["topics"]}
     assert topics["File systems"]["trend"] == "fading"
     assert topics["File systems"]["due"] is False
+
+
+def test_several_files_become_one_paper(client):
+    sid = client.post("/api/subjects", json={"name": "Multi page"}).json()["id"]
+    page1 = b"1. Explain paging with a diagram. [5]\n2. What is a TLB? [2]"
+    page2 = b"3. Explain the banker's algorithm. [10]"
+    r = client.post(
+        f"/api/subjects/{sid}/papers",
+        data={"year": "2022", "label": "Dec 2022"},
+        files=[("files", ("p1.txt", page1, "text/plain")), ("files", ("p2.txt", page2, "text/plain"))],
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["question_count"] == 3
+    assert body["filename"] == "p1.txt (+1 more)"
+    assert len(client.get("/api/subjects").json()) >= 1

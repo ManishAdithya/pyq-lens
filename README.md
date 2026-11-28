@@ -30,7 +30,7 @@ React dashboard
 | Part | Tech |
 |---|---|
 | Backend | Python, FastAPI, SQLAlchemy |
-| PDF and OCR | PyMuPDF, Tesseract (pytesseract) |
+| PDF and OCR | PyMuPDF, RapidOCR (ONNX), Tesseract as a fallback |
 | Analysis | scikit-learn (TF-IDF, cosine similarity, agglomerative clustering). sentence-transformers is optional |
 | Database | SQLite locally, any Postgres (Neon or Supabase) when hosted |
 | Frontend | React + TypeScript + Vite, plain CSS, light and dark mode |
@@ -66,7 +66,15 @@ backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 80
 
 Open http://localhost:8000. (On macOS or Linux, use `.venv/bin/` instead of `.venv\Scripts\`.)
 
-For **scanned papers** you also need Tesseract. On Windows, install it from [UB Mannheim's build](https://github.com/UB-Mannheim/tesseract/wiki) and set `TESSERACT_CMD` in `.env` if it isn't on PATH. On macOS run `brew install tesseract`, and on Ubuntu run `sudo apt install tesseract-ocr`. Digital PDFs work without it.
+For **phone photos and scanned papers**, also install the OCR extra (about 100 MB, no system program needed):
+
+```powershell
+backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt
+```
+
+This installs RapidOCR, which copes well with tilted, unevenly lit phone photos. Tesseract also works as a fallback if it's installed (on Windows, `TESSERACT_CMD` in `.env` points to it). Digital PDFs and pasted text work without either.
+
+When a paper was photographed page by page, select all the photos together. PYQ Lens offers **"These are pages of one paper"**, so they upload as a single paper in page order.
 
 ### Frontend development (hot reload)
 
@@ -125,6 +133,8 @@ See [.env.example](.env.example). All settings are optional.
 | `UPLOAD_KEY` | none (open) | Key required to add, edit or delete |
 | `MAX_UPLOAD_MB` | 15 | Upload size limit |
 | `TESSERACT_CMD` | auto | Path to `tesseract` if it isn't on PATH |
+| `PYQ_OCR` | auto | Force an OCR engine: `rapidocr` or `tesseract` |
+| `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |
 | `PYQ_EMBEDDINGS` | `tfidf` | `sbert` for better matching (`pip install -r backend/requirements-ml.txt`, ~1 GB) |
 | `CORS_ORIGINS` | none | Only if the frontend is hosted on another domain |
 
@@ -146,7 +156,8 @@ cd backend; .venv\Scripts\python -m pytest
 ```
 backend/app/
   main.py        API routes, serves the built frontend
-  extract.py     PDF / image / text → plain text (OCR fallback)
+  extract.py     PDF / image / text → plain text (RapidOCR or Tesseract)
+  wordfix.py     puts back spaces OCR dropped ("deadlockavoidance")
   splitter.py    plain text → numbered questions with marks
   analysis.py    topic matching, trends, repeats, priority
   db.py          SQLAlchemy models (Subject → Paper → Question)

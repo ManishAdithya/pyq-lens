@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -14,10 +15,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import analysis
-from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_UPLOAD_MB, UPLOAD_KEY
+from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, UPLOAD_KEY
 from .db import Paper, Question, SessionLocal, Subject, init_db
-from .extract import ExtractError, extract_file, ocr_available
+from .extract import ExtractError, extract_file, ocr_available, ocr_engine
 from .splitter import split_questions
+from .wordfix import build_vocab, fix_spacing
 
 
 
@@ -113,7 +115,7 @@ def _get(db: Session, model, obj_id: int):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "ocr": ocr_available(), "upload_key_required": bool(UPLOAD_KEY)}
+    return {"ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine(), "upload_key_required": bool(UPLOAD_KEY)}
 
 
 @app.get("/api/subjects")
@@ -170,22 +172,43 @@ async def upload_paper(
     label: str = Form(""),
     text: str = Form(""),
     file: UploadFile | None = File(None),
+    files: list[UploadFile] | None = File(None),
     db: Session = Depends(get_db),
 ) -> dict:
-    _get(db, Subject, subject_id)
+    """Add one paper. Send a single `file`, several `files` that are the pages of
+    one paper (e.g. phone photos, read in the order sent), or pasted `text`."""
+    subject = _get(db, Subject, subject_id)
     warnings: list[str] = []
-    filename, pages, ocr_used = "", 0, False
+    uploads = [f for f in ([file] if file else []) + (files or []) if f is not None and f.filename]
+    if len(uploads) > MAX_PAGES:
+        raise HTTPException(413, f"Too many files for one paper (max {MAX_PAGES}).")
 
-    if file is not None and file.filename:
-        data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
-        if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
-            raise HTTPException(413, f"File is larger than {MAX_UPLOAD_MB} MB.")
-        try:
-            extracted = extract_file(file.filename, data)
-        except ExtractError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        raw, filename, pages, ocr_used = extracted.text, file.filename, extracted.pages, extracted.ocr_used
-        warnings += extracted.warnings
+    filename, pages, ocr_used = "", 0, False
+    vocab: set[str] | None = None
+    if uploads:
+        texts: list[str] = []
+        for up in uploads:
+            data = await up.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+            if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+                raise HTTPException(413, f"{up.filename} is larger than {MAX_UPLOAD_MB} MB.")
+            try:
+                # OCR is slow and CPU-bound; keep it off the event loop.
+                extracted = await run_in_threadpool(extract_file, up.filename, data)
+            except ExtractError as exc:
+                raise HTTPException(422, f"{up.filename}: {exc}" if len(uploads) > 1 else str(exc)) from exc
+            page_text = extracted.text
+            if extracted.ocr_used:
+                if vocab is None:
+                    # Words OCR may have run together are split using the syllabus
+                    # and the subject's earlier questions as the vocabulary.
+                    vocab = build_vocab(subject.syllabus, *(q.text for p in subject.papers for q in p.questions))
+                page_text = fix_spacing(page_text, vocab)
+            texts.append(page_text)
+            pages += extracted.pages
+            ocr_used = ocr_used or extracted.ocr_used
+            warnings += extracted.warnings
+        raw = "\n".join(texts)
+        filename = uploads[0].filename if len(uploads) == 1 else f"{uploads[0].filename} (+{len(uploads) - 1} more)"
     elif text.strip():
         raw = text
     else:

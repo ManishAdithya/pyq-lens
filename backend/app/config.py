@@ -43,6 +43,9 @@ UPLOAD_KEY = os.getenv("UPLOAD_KEY", "").strip()
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
 
+# Most files (e.g. phone photos of pages) accepted for a single paper.
+MAX_PAGES = int(os.getenv("MAX_PAGES", "30"))
+
 # Optional path to the tesseract binary (Windows installs often aren't on PATH).
 TESSERACT_CMD = os.getenv("TESSERACT_CMD", "").strip()
 
