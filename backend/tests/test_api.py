@@ -213,3 +213,24 @@ def test_accounts_cannot_access_each_others_workspace(client):
         assert client.delete(f"/api/subjects/{sid}", headers=alice).status_code == 204
     finally:
         app.dependency_overrides.pop(current_owner)
+
+
+def test_analysis_is_cached_until_the_subject_changes(client):
+    sid = client.post("/api/subjects", json={"name": "Cache"}).json()["id"]
+    r = client.post(f"/api/subjects/{sid}/papers", data={"year": "2023", "text": "1. Explain paging. [5]\n2. Explain segmentation. [5]"})
+    pid = r.json()["id"]
+    first = client.get(f"/api/subjects/{sid}/analysis").json()
+    assert client.get(f"/api/subjects/{sid}/analysis").json()["generated_at"] == first["generated_at"]  # cached
+    # Editing a question must invalidate it.
+    qid = client.get(f"/api/papers/{pid}/questions").json()[0]["id"]
+    client.patch(f"/api/questions/{qid}", json={"text": "Explain demand paging in detail."})
+    after_edit = client.get(f"/api/subjects/{sid}/analysis").json()
+    assert after_edit["generated_at"] != first["generated_at"]
+    assert any(q["text"] == "Explain demand paging in detail." for q in after_edit["questions"])
+    # So must a new paper, a deleted paper and a syllabus change.
+    client.post(f"/api/subjects/{sid}/papers", data={"year": "2024", "text": "1. Explain thrashing. [5]"})
+    assert client.get(f"/api/subjects/{sid}/analysis").json()["paper_count"] == 2
+    client.delete(f"/api/papers/{pid}")
+    assert client.get(f"/api/subjects/{sid}/analysis").json()["paper_count"] == 1
+    client.patch(f"/api/subjects/{sid}", json={"syllabus": "Memory: paging, thrashing"})
+    assert client.get(f"/api/subjects/{sid}/analysis").json()["mode"] == "syllabus"

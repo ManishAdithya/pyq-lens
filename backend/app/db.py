@@ -48,8 +48,11 @@ class Subject(Base):
     owner_id: Mapped[str | None] = mapped_column(String(255), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
+    # lazy="selectin": a level of the tree loads in ONE query (all papers, then
+    # all their questions, then all their figure ids) instead of one query per
+    # row. With the database far from the server, per-row queries cost seconds.
     papers: Mapped[list["Paper"]] = relationship(
-        back_populates="subject", cascade="all, delete-orphan", order_by="Paper.year"
+        back_populates="subject", cascade="all, delete-orphan", order_by="Paper.year", lazy="selectin"
     )
 
 
@@ -67,7 +70,7 @@ class Paper(Base):
 
     subject: Mapped[Subject] = relationship(back_populates="papers")
     questions: Mapped[list["Question"]] = relationship(
-        back_populates="paper", cascade="all, delete-orphan", order_by="Question.position"
+        back_populates="paper", cascade="all, delete-orphan", order_by="Question.position", lazy="selectin"
     )
 
 
@@ -87,7 +90,7 @@ class Question(Base):
 
     paper: Mapped[Paper] = relationship(back_populates="questions")
     figures: Mapped[list["Figure"]] = relationship(
-        back_populates="question", cascade="all, delete-orphan", order_by="Figure.id"
+        back_populates="question", cascade="all, delete-orphan", order_by="Figure.id", lazy="selectin"
     )
 
 
@@ -99,7 +102,9 @@ class Figure(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
     mime: Mapped[str] = mapped_column(String(40), default="image/jpeg")
-    data: Mapped[bytes] = mapped_column(LargeBinary)
+    # Deferred: loading questions brings figure ids only; the image bytes are
+    # read just when /api/figures/{id} serves one.
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
 
     question: Mapped[Question] = relationship(back_populates="figures")
 

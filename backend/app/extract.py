@@ -324,7 +324,9 @@ def _upright(image):
     if engine is None or _rapid_kind != "v2":
         return image
     small = image.copy()
-    small.thumbnail((1100, 1100))
+    # 640 px is plenty to tell wide text lines from tall ones (same verdict as
+    # 1100 px on all 30 test photos) and costs much less on a slow CPU.
+    small.thumbnail((640, 640))
     small = ImageOps.autocontrast(small.convert("L"), cutoff=1).convert("RGB")
     try:
         boxes = engine(np.asarray(small), use_det=True, use_cls=False, use_rec=False).boxes

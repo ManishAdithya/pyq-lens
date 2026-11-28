@@ -14,8 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from collections import OrderedDict
+
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import Session, lazyload
 
 from . import analysis
 from .auth import current_owner
@@ -25,7 +27,7 @@ from .figures import MARKER_RE as FIG_MARKER
 from .extract import ExtractError, extract_file, ocr_available, ocr_engine
 from .pages import drop_overlap_duplicates, group_pages, order_pages
 from .splitter import split_questions
-from .wordfix import build_vocab, fix_spacing
+from .wordfix import build_vocab, fix_spacing, looks_run_together
 
 
 
@@ -106,8 +108,12 @@ def _question_dict(q: Question) -> dict:
     }
 
 
-def _get(db: Session, model, obj_id: int):
+def _get(db: Session, model, obj_id: int, shallow: bool = False):
+    """Fetch one row the signed-in user owns. `shallow` skips loading the
+    subject's papers/questions (one round trip instead of four)."""
     statement = select(model).where(model.id == obj_id)
+    if shallow and model is Subject:
+        statement = statement.options(lazyload(Subject.papers))
     owner_id = db.info["owner_id"]
     if owner_id is not None:
         if model is Figure:
@@ -136,7 +142,9 @@ def list_subjects(db: Session = Depends(get_db)) -> list[dict]:
     statement = select(Subject.id)
     if db.info["owner_id"] is not None:
         statement = statement.where(Subject.owner_id == db.info["owner_id"])
-    subjects = db.scalars(select(Subject).where(Subject.id.in_(statement)).order_by(Subject.name)).all()
+    subjects = db.scalars(
+        select(Subject).where(Subject.id.in_(statement)).options(lazyload(Subject.papers)).order_by(Subject.name)
+    ).all()
     paper_counts = dict(db.execute(
         select(Paper.subject_id, func.count(Paper.id)).where(Paper.subject_id.in_(statement)).group_by(Paper.subject_id)
     ).all())
@@ -326,7 +334,7 @@ class PagesIn(BaseModel):
 @app.post("/api/subjects/{subject_id}/read")
 async def read_page(subject_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
     """Read one photo / PDF / text file and return its text without saving anything."""
-    subject = _get(db, Subject, subject_id)
+    subject = _get(db, Subject, subject_id, shallow=True)  # ownership check only
     data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
@@ -335,8 +343,11 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
     except ExtractError as exc:
         raise HTTPException(422, str(exc)) from exc
     text = extracted.text
-    if extracted.ocr_used:
-        vocab = build_vocab(subject.syllabus, *(q.text for p in subject.papers for q in p.questions))
+    if extracted.ocr_used and looks_run_together(text):
+        # Only text that lost its spaces needs the subject's words as a
+        # vocabulary; loading every question costs several database trips.
+        full = _get(db, Subject, subject_id)
+        vocab = build_vocab(full.syllabus, *(q.text for p in full.papers for q in p.questions))
         text = fix_spacing(text, vocab)
     return {
         "text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings,
@@ -423,6 +434,11 @@ def delete_question(question_id: int, db: Session = Depends(get_db)) -> None:
 
 @app.get("/api/subjects/{subject_id}/analysis")
 def subject_analysis(subject_id: int, db: Session = Depends(get_db)) -> dict:
+    owner_check = _get(db, Subject, subject_id, shallow=True)  # 404 unless it's yours
+    cached = _ANALYSIS_CACHE.get(subject_id)
+    if cached is not None and owner_check.syllabus == cached["subject"]["syllabus"]:
+        _ANALYSIS_CACHE.move_to_end(subject_id)
+        return cached
     s = _get(db, Subject, subject_id)
     papers = [analysis.P(p.id, p.year, p.label) for p in s.papers]
     questions = [
@@ -432,7 +448,49 @@ def subject_analysis(subject_id: int, db: Session = Depends(get_db)) -> dict:
     result = analysis.analyze(papers, questions, s.syllabus)
     result["subject"] = _subject_dict(s, len(papers), len(questions))
     result["generated_at"] = datetime.now(timezone.utc).isoformat()
+    _ANALYSIS_CACHE[subject_id] = result
+    while len(_ANALYSIS_CACHE) > 300:
+        _ANALYSIS_CACHE.popitem(last=False)
     return result
+
+
+# Analysis results, per subject, until any of its papers/questions/figures or
+# the subject itself changes. Recomputing means loading every question and
+# re-running TF-IDF on a 0.1-CPU server; serving a cached result is instant.
+_ANALYSIS_CACHE: "OrderedDict[int, dict]" = OrderedDict()
+
+
+def _subject_of(obj) -> int | None:
+    try:
+        if isinstance(obj, Subject):
+            return obj.id
+        if isinstance(obj, Paper):
+            return obj.subject_id
+        if isinstance(obj, Question):
+            return obj.paper.subject_id if obj.paper is not None else None
+        if isinstance(obj, Figure):
+            return obj.question.paper.subject_id if obj.question is not None else None
+    except Exception:  # detached / half-built objects: safer to drop everything
+        return -1
+    return None
+
+
+@event.listens_for(SessionLocal, "before_flush")
+def _note_changed_subjects(session, _context, _instances) -> None:
+    touched = session.info.setdefault("touched_subjects", set())
+    for obj in (*session.new, *session.dirty, *session.deleted):
+        touched.add(_subject_of(obj))
+
+
+@event.listens_for(SessionLocal, "after_commit")
+def _drop_stale_analysis(session) -> None:
+    touched = session.info.pop("touched_subjects", set())
+    if -1 in touched:
+        _ANALYSIS_CACHE.clear()
+        return
+    for sid in touched:
+        if sid is not None:
+            _ANALYSIS_CACHE.pop(sid, None)
 
 
 # ------------------------------------------------------------- frontend

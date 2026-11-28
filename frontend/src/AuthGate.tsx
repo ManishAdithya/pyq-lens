@@ -6,9 +6,47 @@ import App from './App'
 import { closeAllBatches } from './batchStore'
 import { Logo } from './components/Icon'
 
+/** Seconds-since-epoch expiry from a JWT, or 0 if it can't be read. */
+function tokenExpiry(token: string): number {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof payload.exp === 'number' ? payload.exp : 0
+  } catch {
+    return 0
+  }
+}
+
+// Asking Neon Auth for the session before every API call adds a network
+// round trip to each click. Reuse the token until a minute before it expires
+// (and share one in-flight request when several calls start together).
+let cached: { token: string; exp: number } | null = null
+let inflight: Promise<string | undefined> | null = null
+
+/** Forget the cached token: on sign-out and whenever the account changes. */
+function forgetToken() {
+  cached = null
+  inflight = null
+}
+
 function createClient(url: string) {
   const client = createAuthClient(url, { adapter: BetterAuthReactAdapter() })
-  setTokenProvider(async () => (await client.getSession()).data?.session.token)
+  setTokenProvider(async () => {
+    const now = Date.now() / 1000
+    if (cached && cached.exp - 60 > now) return cached.token
+    if (!inflight) {
+      inflight = client
+        .getSession()
+        .then((res) => {
+          const token = res.data?.session.token
+          cached = token ? { token, exp: tokenExpiry(token) } : null
+          return token
+        })
+        .finally(() => {
+          inflight = null
+        })
+    }
+    return inflight
+  })
   return client
 }
 
@@ -81,6 +119,7 @@ function Account({ client }: { client: AuthClient }) {
 
   useEffect(() => {
     if (isPending) return
+    if (previousUser.current !== user?.id) forgetToken()
     if (previousUser.current && previousUser.current !== user?.id) closeAllBatches()
     previousUser.current = user?.id
   }, [isPending, user?.id])
@@ -123,6 +162,7 @@ function Account({ client }: { client: AuthClient }) {
     try {
       const result = await client.signOut()
       if (result.error) throw new Error(result.error.message || 'Sign-out failed.')
+      forgetToken()
       closeAllBatches()
       window.location.hash = '#/'
     } catch (err) {
