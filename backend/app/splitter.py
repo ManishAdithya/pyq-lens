@@ -84,6 +84,11 @@ _TRAIL_SUM = re.compile(r"[\[\(]\s*(\d{1,2})\s*\+\s*(\d{1,2})(?:\s*\+\s*(\d{1,2}
 _TRAIL_BRACKET = re.compile(r"[\[\(]\s*(\d{1,2}(?:\.\d)?)\s*(?:marks?|mks?|m)?\s*[\]\)]\s*$", re.IGNORECASE)
 _TRAIL_WORD = re.compile(r"(?<![\w.])(\d{1,2}(?:\.\d)?)\s*(?:marks?|mks?|M)\s*\.?\s*$")
 _TRAIL_BARE = re.compile(r"(?<=[\.\?\):;])\s+(\d{1,2})\s*$")
+# A bracketed marks tag anywhere, with any outcome-code tags next to it.
+_INLINE_TAGS = re.compile(
+    r"(?:\[\s*(?:CO|BL|L|K)\s*\d+\s*\]\s*)*\[\s*(\d{1,2})\s*marks?\s*\](?:\s*\[\s*(?:CO|BL|L|K)\s*\d+\s*\])*",
+    re.IGNORECASE,
+)
 
 _TRANSLATE = str.maketrans(
     {
@@ -96,9 +101,32 @@ _TRANSLATE = str.maketrans(
 # ----------------------------------------------------------------- helpers
 
 
+END_MARK = "<<END OF PAPER>>"
+
+# "--End of Question Paper--", tolerant of OCR damage ("--Endof Ouestion P a per--").
+_END_OF_PAPER = re.compile(r"[-=*_]{2,}\s*e\s*n\s*d\s*o\s*f[^-=*_\n]{0,40}[-=*_]{2,}", re.IGNORECASE)
+# "Q3." in the middle of a line: OCR sometimes glues a question to the header
+# line before it ("Roll No. H3 Q1.Write a short note ...").
+_MIDLINE_Q = re.compile(r"(?<=\S)[ \t]*(?=Q\s?\.?\s?\d{1,2}\s?[\.\):]\s?[A-Z])")
+# OCR misreads "]" as "|" or ")" inside marks / outcome tags: "[5Marks|", "[CO3|", "[L2)]".
+_BAD_TAG = re.compile(
+    r"\[\s*(\d{1,2}\s*marks?|co\s*\d{1,2}|bl\s*\d|l\s*\d|k\s*\d)\s*[\|\)\}]+\]?", re.IGNORECASE
+)
+
+
+def normalize_text(text: str) -> str:
+    """Repairs that make OCR output parse like a digital paper."""
+    text = _END_OF_PAPER.sub(f"\n{END_MARK}\n", text)
+    # "{2}", "[12}", "{5 Marks]": OCR mixes up bracket shapes around marks.
+    text = re.sub(r"[\{\[]\s*(\d{1,2}(?:\s*marks?)?)\s*[\}\]]", r"[\1]", text, flags=re.IGNORECASE)
+    text = _BAD_TAG.sub(lambda m: f"[{m.group(1)}]", text)
+    text = re.sub(r"\]\s*\|\s*\[", "][", text)  # "[5Marks]|[CO1]"
+    return _MIDLINE_Q.sub("\n", text)
+
+
 def _clean_lines(text: str) -> list[str]:
     lines = []
-    for raw in text.translate(_TRANSLATE).splitlines():
+    for raw in normalize_text(text).translate(_TRANSLATE).splitlines():
         line = re.sub(r"\s+", " ", raw).strip()
         if line:
             lines.append(line)
@@ -146,6 +174,13 @@ def extract_marks(text: str) -> tuple[str, float | None]:
             text = text[: m.start()].rstrip()
             continue
         break
+    if marks is None:
+        # OCR of a question that wraps onto two lines can put the marks column
+        # in the middle: "... in an ARM Cortex- [5Marks][CO1][L2] M4 processor ...".
+        m = _INLINE_TAGS.search(text)
+        if m and 0 < int(m.group(1)) <= 30:
+            marks = float(m.group(1))
+            text = (text[: m.start()].rstrip() + " " + text[m.end():].lstrip()).strip()
     return text.strip(" -:;,|"), marks
 
 
@@ -235,6 +270,12 @@ class _Parser:
             self.stem_marks = float(n)
 
     def feed(self, line: str) -> None:
+        if line == END_MARK:
+            # Whatever follows (another page's header) starts numbering afresh.
+            self._flush_main()
+            self.main_no = None
+            self.section = ""
+            return
         if _OR.match(line) or _is_noise(line):
             return
 

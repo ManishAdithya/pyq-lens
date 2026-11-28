@@ -18,6 +18,7 @@ from . import analysis
 from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, UPLOAD_KEY
 from .db import Paper, Question, SessionLocal, Subject, init_db
 from .extract import ExtractError, extract_file, ocr_available, ocr_engine
+from .pages import drop_overlap_duplicates, order_pages
 from .splitter import split_questions
 from .wordfix import build_vocab, fix_spacing
 
@@ -207,6 +208,9 @@ async def upload_paper(
             pages += extracted.pages
             ocr_used = ocr_used or extracted.ocr_used
             warnings += extracted.warnings
+        texts, reordered = order_pages(texts)
+        if reordered:
+            warnings.append("The pages were put in question-number order (they were uploaded out of order).")
         raw = "\n".join(texts)
         filename = uploads[0].filename if len(uploads) == 1 else f"{uploads[0].filename} (+{len(uploads) - 1} more)"
     elif text.strip():
@@ -215,6 +219,11 @@ async def upload_paper(
         raise HTTPException(422, "Upload a file or paste the paper's text.")
 
     parsed = split_questions(raw)
+    parsed, dropped = drop_overlap_duplicates(parsed)
+    if dropped:
+        warnings.append(
+            f"{dropped} question(s) appeared twice, probably because photos overlap, and were counted once."
+        )
     if not parsed:
         warnings.append(
             "No numbered questions were found. Check that the paper uses numbering like "

@@ -1,4 +1,7 @@
 # OCR for phone photos and scanned papers. No system program needed.
-# ~100 MB with onnxruntime and OpenCV. Without it, PDFs and pasted text still work.
+# RapidOCR 3.x ships its PP-OCRv6 models inside the package (no download at
+# runtime) and uses headless OpenCV. ~100 MB in total. Without this extra,
+# PDFs and pasted text still work.
 -r requirements.txt
-rapidocr_onnxruntime==1.4.4
+rapidocr==3.10.0
+onnxruntime==1.32.0

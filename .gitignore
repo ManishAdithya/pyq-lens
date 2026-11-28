@@ -15,3 +15,6 @@ frontend/dist/
 
 # Generated sample papers (run samples/make_samples.py)
 samples/*.pdf
+
+# Your own paper photos / PDFs used for testing: never commit them
+Photos/

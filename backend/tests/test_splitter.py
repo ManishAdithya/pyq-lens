@@ -119,3 +119,23 @@ def test_extract_marks_variants():
     assert extract_marks("Explain paging") == ("Explain paging", None)
     # A value that is part of the question is not marks.
     assert extract_marks("Find the page faults for 3 frames")[1] is None
+
+
+# Real OCR output from a photographed ARM Cortex-M4 paper (pages out of order).
+OCR_PAGES_OUT_OF_ORDER = """Design and developan embedded application using anARM Cortex M4microcontroller to simulate a petrol pump fuellevel indicator. [10Marks][CO4][L3] --Endof Ouestion P a per-- B.Tech. END-SEMESTERExamination Semester 6 AMRITAPURI Academic Year(2025-2026) Rol No. H3 Q1.Write a short note describing the relationship between R14and R15in anARMCortex- [5Marks|[CO1][L2)] M4 process or with suitable diagram. Q2.Write anARMassembly program to check whether a number stored in register Ro lies between 0and 50. [5Marks|[CO1][L3] Q4.Describe how the configuration values in each line of the following USART2 initialization program are derived. [10Marks][CO2][L2] Q5.Write the register configuration steps required to initialize the SPI peripheral. [4Marks"""
+
+
+def test_ocr_paper_with_midline_numbers_and_end_marker():
+    qs = split_questions(OCR_PAGES_OUT_OF_ORDER)
+    assert numbers(qs) == ["1", "2", "4", "5"]
+    assert qs[0].text.startswith("Write a short note describing the relationship between R14")
+    assert "END-SEMESTER" not in " ".join(q.text for q in qs)
+    assert [q.marks for q in qs[:3]] == [5, 5, 10]
+
+
+def test_ocr_bracket_mixups_still_give_marks():
+    qs = split_questions(
+        "3. What is a monitor? {2}\n4. What is a container? [2}\n5. Explain the Banker's algorithm. [12}"
+    )
+    assert [q.marks for q in qs] == [2, 2, 12]
+    assert qs[1].text == "What is a container?"
