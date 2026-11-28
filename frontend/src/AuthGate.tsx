@@ -102,7 +102,10 @@ export default function AuthGate() {
   useEffect(() => {
     let active = true
     void api.health().then(({ auth_url }) => {
-      if (active) setClient(auth_url ? createClient(auth_url) : null)
+      if (active) {
+        const authClient = auth_url ? createClient(auth_url) : null
+        setClient(() => authClient)
+      }
     }).catch(() => { if (active) setError('Could not reach PYQ Lens. Refresh to try again.') })
     return () => { active = false }
   }, [])
