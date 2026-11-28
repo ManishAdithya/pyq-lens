@@ -223,7 +223,12 @@ def _ocr_rapid(image) -> list[tuple[str, float]]:
     engine = _rapid()
     if engine is None:
         raise ExtractError(NO_OCR_MESSAGE)
-    out = engine(np.asarray(image.convert("RGB")))
+    if _rapid_kind == "v2":
+        # Explicit flags: a detection-only call (see _upright) must not leave
+        # the shared engine without recognition.
+        out = engine(np.asarray(image.convert("RGB")), use_det=True, use_cls=True, use_rec=True)
+    else:
+        out = engine(np.asarray(image.convert("RGB")))
     if _rapid_kind == "v2":
         boxes = getattr(out, "boxes", None)
         txts = getattr(out, "txts", None)
@@ -268,10 +273,58 @@ def _prepare(image, target_side: int | None = None, pad: int | None = None):
     return image.convert("RGB")
 
 
+def _upright(image):
+    """Turn sideways photos upright.
+
+    WhatsApp strips the EXIF rotation, so a page photographed in landscape
+    arrives on its side. Text detection alone (fast, ~0.3 s) shows it: on an
+    upright page text lines are wide boxes, on a sideways page they are tall.
+    Only then are the two possible turns compared with a quick read.
+    """
+    import numpy as np
+    from PIL import ImageOps
+
+    engine = _rapid()
+    if engine is None or _rapid_kind != "v2":
+        return image
+    small = image.copy()
+    small.thumbnail((1100, 1100))
+    small = ImageOps.autocontrast(small.convert("L"), cutoff=1).convert("RGB")
+    try:
+        boxes = engine(np.asarray(small), use_det=True, use_cls=False, use_rec=False).boxes
+    except Exception:
+        return image
+    if boxes is None or len(boxes) == 0:
+        return image
+    wide = tall = 0
+    for b in boxes:
+        b = np.asarray(b, dtype=float)
+        w, h = np.linalg.norm(b[1] - b[0]), np.linalg.norm(b[3] - b[0])
+        if w > 2 * h:
+            wide += 1
+        elif h > 2 * w:
+            tall += 1
+    if tall < max(3, 2 * wide):
+        return image
+
+    def readable(angle: int) -> float:
+        out = engine(np.asarray(small.rotate(angle, expand=True)), use_det=True, use_cls=True, use_rec=True)
+        if out.txts is None:
+            return 0.0
+        return sum(len(t) * s for t, s in zip(out.txts, out.scores) if s > 0.8)
+
+    angle = max((90, 270), key=readable)
+    return image.rotate(angle, expand=True)
+
+
 def _ocr_image(image) -> str:
     engine = ocr_engine()
     if not engine:
         raise ExtractError(NO_OCR_MESSAGE)
+    if engine == "rapidocr":
+        from PIL import ImageOps
+
+        image = _upright(ImageOps.exif_transpose(image))
     if engine == "tesseract":
         text = _ocr_tesseract(_prepare(image))
     elif max(image.size) < _MIN_SIDE:

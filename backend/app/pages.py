@@ -91,12 +91,15 @@ _HEADER_HINTS = re.compile(
 )
 _EXAM_KINDS = [
     ("Mid-Term", re.compile(r"mid[\s-]*term|mid[\s-]*sem|internal|periodical|sessional|\bcat\s*-?\s*[12]\b", re.I)),
-    ("End-Sem", re.compile(r"end[\s-]*sem|end\s*term|semester\s*end|final\s*exam|university\s*exam", re.I)),
+    ("End-Sem", re.compile(r"end[\s-]*sem|end\s*term|semester\s*end|final\s*exam|university\s*exam|degree\s*exam", re.I)),
     ("Supplementary", re.compile(r"supplementary|re-?exam|arrear|backlog", re.I)),
     ("Quiz", re.compile(r"\bquiz\b", re.I)),
 ]
 _ACAD_YEAR = re.compile(r"(20\d{2})\s*[-–/]\s*(20\d{2}|\d{2})\b")
 _SEMESTER = re.compile(r"semester\s*[-:]?\s*(\d{1,2}|[ivx]{1,4})\b", re.I)
+_SEMESTER_WORD = re.compile(r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth)\s+semester", re.I)
+_ORDINALS = {w: i + 1 for i, w in enumerate("first second third fourth fifth sixth seventh eighth".split())}
+_MAX_MARKS = re.compile(r"max(?:imum)?\.?\s*(?:marks?)?\s*[:\-–=]?\s*(\d{2,3})", re.I)
 _MONTH_YEAR = re.compile(
     r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*[-,]?\s*(20\d{2})\b", re.I
 )
@@ -126,13 +129,18 @@ def page_info(text: str) -> dict:
     head = "\n".join(norm.splitlines()[:18])
     is_header = len(set(m.lower() for m in _HEADER_HINTS.findall(head))) >= 2
 
-    info: dict = {"is_header": is_header, "exam": "", "semester": None, "academic_year": "", "year": None, "label": ""}
+    info: dict = {"is_header": is_header, "exam": "", "semester": None, "academic_year": "", "year": None, "label": "", "max_marks": None}
     if is_header:
         info["exam"] = next((name for name, rx in _EXAM_KINDS if rx.search(head)), "Exam")
         sem = _SEMESTER.search(head)
+        word = _SEMESTER_WORD.search(head)
         if sem:
             raw = sem.group(1)
             info["semester"] = int(raw) if raw.isdigit() else _roman(raw)
+        elif word:
+            info["semester"] = _ORDINALS[word.group(1).lower()]
+        mx = _MAX_MARKS.search(head)
+        info["max_marks"] = int(mx.group(1)) if mx and 10 <= int(mx.group(1)) <= 200 else None
         my = _MONTH_YEAR.search(head)
         ay = _ACAD_YEAR.search(head)
         if ay:
@@ -155,7 +163,9 @@ def page_info(text: str) -> dict:
             parts.append(str(info["year"]))
         info["label"] = " ".join(parts)
 
-    nums = [int(re.match(r"\d+", q.number).group()) for q in split_questions(text, infer=False) if re.match(r"\d+", q.number)]
+    page_qs = split_questions(text, infer=False)
+    nums = [int(re.match(r"\d+", q.number).group()) for q in page_qs if re.match(r"\d+", q.number)]
+    info["marks"] = sum(q.marks or 0 for q in page_qs)
     info["first_q"] = _first_question(norm)
     info["last_q"] = max(nums) if nums else info["first_q"]
 
@@ -188,6 +198,8 @@ def _fit(page: dict, group: dict) -> float:
             score += 2 if page[key] == group[key] else -3
     if page["page_of"] and group["total"]:
         score += 1 if page["page_of"][1] == group["total"] else -4
+    if group["max"] and page["marks"] and group["marks"] + page["marks"] > group["max"] * 1.05:
+        score -= 6  # would take the paper past its printed maximum marks
     return score
 
 
@@ -225,6 +237,7 @@ def group_pages(texts: list[str]) -> dict:
                 "label": h["label"], "year": h["year"], "pages": [h["index"]],
                 "last": h["last_q"] or 0, "ended": h["ends"], "q_style": h["q_style"],
                 "co_spaced": h["co_spaced"], "total": h["page_of"][1] if h["page_of"] else None,
+                "max": h["max_marks"], "marks": h["marks"],
             }
             for h in headers
         ]
@@ -244,13 +257,14 @@ def group_pages(texts: list[str]) -> dict:
             g["pages"].append(p["index"])
             g["last"] = max(g["last"], p["last_q"] or 0)
             g["ended"] = g["ended"] or p["ends"]
+            g["marks"] += p["marks"]
             for key in ("q_style", "co_spaced"):
                 g[key] = g[key] if g[key] is not None else p[key]
             if g["total"] is None and p["page_of"]:
                 g["total"] = p["page_of"][1]
             rest.remove(p)
         for g in groups:
-            for key in ("last", "ended", "q_style", "co_spaced", "total"):
+            for key in ("last", "ended", "q_style", "co_spaced", "total", "max", "marks"):
                 g.pop(key, None)
 
     # Header page first, then by question number, then by photo order.
