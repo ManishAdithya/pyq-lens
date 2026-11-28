@@ -9,13 +9,35 @@ Upload previous year question papers (PYQs) for a subject. PYQ Lens reads every 
 - **Year-by-year heatmap**: marks per topic in every paper
 - **Marks by unit** and **kinds of questions** (definition, theory, numerical, derivation and so on)
 
+These are patterns from past papers, not predictions.
+
+Live at **https://pyq-lens.onrender.com**. Sign up with an email and password; each account has its own private subjects and papers.
+
 Everything is free and open source. There are no paid APIs and no API keys.
+
+## What it reads
+
+- **Digital PDFs**: the text layer is read directly, so these are almost instant.
+- **Scanned PDFs and phone photos**: read with OCR. Sideways or upside-down photos are turned upright first, and diagrams are cropped out and kept with their questions.
+- **Pasted text**: typed or copied questions.
+
+### Uploading a pile of photos
+
+Drop all the photos at once, even if they come from several papers. PYQ Lens reads them one by one with a progress bar, then:
+
+- sorts them into papers using each page's header (exam name, year, month), the question numbering, and the print style
+- skips photos that were already uploaded
+- shows thumbnails of every paper so you can move a page, change the year, or fix the order before saving
+
+Reading carries on in the background while you switch to other sections or subjects.
 
 ## How it works
 
 ```
 PDF / photo / pasted text
-   │  PyMuPDF reads the text layer; Tesseract OCR handles scanned pages
+   │  PyMuPDF reads the text layer; RapidOCR (Tesseract as fallback) reads photos and scans
+   ▼
+Page grouping          photos sorted into papers by header, numbering and style
    ▼
 Question splitter      Q1 / 1. / 1(a) / (i) / PART A / [10] / (5 Marks) / CO2 L3 …
    ▼
@@ -30,10 +52,12 @@ React dashboard
 | Part | Tech |
 |---|---|
 | Backend | Python, FastAPI, SQLAlchemy |
-| PDF and OCR | PyMuPDF, RapidOCR (ONNX), Tesseract as a fallback |
+| PDF and OCR | PyMuPDF, RapidOCR (PP-OCR on ONNX Runtime), Tesseract as a fallback |
 | Analysis | scikit-learn (TF-IDF, cosine similarity, agglomerative clustering). sentence-transformers is optional |
-| Database | SQLite locally, any Postgres (Neon or Supabase) when hosted |
+| Database | SQLite locally, Postgres on [Neon](https://neon.com) when hosted |
+| Sign-in | Neon Auth (email and password); the API checks each request's token |
 | Frontend | React + TypeScript + Vite, plain CSS, light and dark mode |
+| Hosting | [Render](https://render.com) Free web service, optional OCR helper on [Modal](https://modal.com) |
 
 ## Run it on your computer
 
@@ -42,7 +66,7 @@ React dashboard
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then:
 
 ```powershell
-git clone <your-repo-url> pyq-lens
+git clone https://github.com/ManishAdithya/pyq-lens.git
 ```
 ```powershell
 cd pyq-lens; docker compose up --build
@@ -74,7 +98,7 @@ backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt
 
 This installs RapidOCR, which copes well with tilted, unevenly lit phone photos. Tesseract also works as a fallback if it's installed (on Windows, `TESSERACT_CMD` in `.env` points to it). Digital PDFs and pasted text work without either.
 
-When a paper was photographed page by page, select all the photos together. PYQ Lens offers **"These are pages of one paper"**, so they upload as a single paper in page order.
+Without `DATABASE_URL`, the app uses a local SQLite file and needs no sign-in. With a Postgres `DATABASE_URL`, Neon Auth is required (see [Settings](#settings)).
 
 ### Frontend development (hot reload)
 
@@ -95,23 +119,35 @@ backend\.venv\Scripts\python samples\make_samples.py
 backend\.venv\Scripts\python samples\load_samples.py
 ```
 
-This creates six made-up Operating Systems papers (2019 to 2024) with patterns planted on purpose. Deadlocks are asked every year, virtualization is rising, file systems are fading, and disk scheduling is due. It then uploads them to the running server.
+This creates six made-up Operating Systems papers (2019 to 2024) with patterns planted on purpose. Deadlocks are asked every year, virtualization is rising, file systems are fading, and disk scheduling is due. It then uploads them to the running local server.
 
 ## Host it online for free
 
-The [Render Blueprint](https://render.com/docs/infrastructure-as-code) in `render.yaml` deploys the website and API together on a Free Docker web service. A free Neon Postgres database keeps subjects, papers, and analysis data across Render restarts.
+The live site runs on two free services:
 
-For local development against a linked Neon branch, run `neon deploy` from the repo root to sync its connection settings. FastAPI uses the pooled `DATABASE_URL` through SQLAlchemy and psycopg. It reads shell variables first, then `.env`, then `.env.local`. Docker Compose also loads both files, with `.env` taking precedence. Without a database URL, the app uses local SQLite.
+- **Render** (Free Docker web service) runs the website and API together, from the [Blueprint](https://render.com/docs/infrastructure-as-code) in `render.yaml`.
+- **Neon** (Free Postgres plus Neon Auth) stores accounts, subjects, papers, and analysis, so nothing is lost when Render restarts.
+
+Both are in **Singapore** (Render `singapore`, Neon `aws-ap-southeast-1`). Opening a subject runs several database queries, so keeping the server next to the database makes each one a ~2 ms hop instead of a ~170 ms round trip across an ocean. If you create your own Neon project in another region, change `region:` in `render.yaml` to the closest Render region.
+
+### Steps
 
 1. Push the repo, including `render.yaml`, to GitHub.
-2. Create a free [Neon](https://neon.com) project. Click **Connect** and copy the Postgres connection string, including its SSL settings.
-3. Enable managed Neon Auth with `neon deploy`. Add the Render site origin to the Neon Auth trusted domains. Use the origin with `https://` and without a trailing slash.
-4. In the [Render dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect the GitHub repo. For an existing service, set these values in its **Environment** settings:
-   - `DATABASE_URL` is the Neon connection string.
-   - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` come from `.env.local` after `neon deploy`.
-5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account and access their own subjects, papers, and analysis. The first visit after the service sleeps can take about a minute.
+2. Create a free [Neon](https://neon.com) project. Click **Connect** and copy the pooled Postgres connection string, including its SSL settings.
+3. Enable Neon Auth by running `neon deploy` from the repo root. This writes `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` to `.env.local`. In Neon Auth's trusted domains, add the Render site origin, with `https://` and no trailing slash (for example `https://pyq-lens.onrender.com`).
+4. In the [Render dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect the GitHub repo. Render reads the region from `render.yaml`, so there is nothing to pick. Fill in:
+   - `DATABASE_URL`: the Neon connection string
+   - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`: from `.env.local`
+   - `OCR_SERVICE_URL`: leave empty unless you set up the [OCR helper](#faster-photo-reading-with-an-ocr-helper)
+5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects.
 
-The Free deployment uses RapidOCR, the same engine as local runs, so photos are turned upright, diagrams are kept, and spacing is read correctly. Render Free has 512 MB of memory and 0.1 CPU, so `render.yaml` sets three limits:
+Render can't move an existing service to another region. To change regions, disconnect the old Blueprint, delete the old service, and create a new Blueprint.
+
+Pushing to `main` redeploys automatically. Render Free sleeps after 15 minutes without visitors, so the first visit after that takes about a minute.
+
+### Photo reading on Render Free
+
+Render Free has 512 MB of memory and about 0.1 CPU. The server uses RapidOCR, the same engine as local runs, so photos are turned upright, diagrams are kept, and spacing is read correctly. To fit in 512 MB, `render.yaml` sets three limits:
 
 | Setting | Value | Why |
 |---|---|---|
@@ -119,13 +155,42 @@ The Free deployment uses RapidOCR, the same engine as local runs, so photos are 
 | `PYQ_OCR_REC_BATCH` | `2` | Recognises fewer lines at once, which uses less memory. |
 | `PYQ_OCR_PASSES` | `1` | Reads each photo once instead of twice. The second pass only helps with lines at a photo's edge and doubles the time on a slow CPU. |
 
-The server also reads one photo at a time, so two uploads at once can't exceed the memory limit. Expect roughly 30–60 seconds per photo on Render Free. Digital PDFs need no OCR and are almost instant. For faster OCR, any host with 1 GB+ of RAM and a full CPU can drop these limits.
+The server also reads one photo at a time, so two uploads at once can't exceed the memory limit. On Render Free alone, expect about 20–40 seconds per photo. Digital PDFs need no OCR and are almost instant. Everything else (opening subjects, switching tabs) is fast.
 
 ### Faster photo reading with an OCR helper
 
-Reading photos is CPU-bound, and Render Free has about 0.1 CPU. The same code can run as an OCR helper on a full CPU (`PYQ_OCR_ONLY=1`): only `/api/health` and `/api/ocr` exist, there is no database, nothing is stored, and only requests with a valid Neon sign-in token are accepted. Set the main app's `OCR_SERVICE_URL` to the helper's URL. The browser then sends photos there and falls back to Render if the helper is asleep, down, or slow.
+Reading photos is limited by CPU. The same code can run as an **OCR helper** on a full CPU core, where a photo takes a few seconds. In OCR-only mode (`PYQ_OCR_ONLY=1`):
 
-The easiest free option is [Modal](https://modal.com). Its Starter plan includes $30 a month of compute, which covers thousands of photos. Deployment is one command; see [`ocr-helper/README.md`](ocr-helper/README.md). A plain [`Dockerfile`](ocr-helper/Dockerfile) for other container hosts is in the same folder.
+- only `/api/health` and `/api/ocr` exist
+- there is no database, and photos are read and thrown away
+- only requests with a valid PYQ Lens sign-in token are accepted
+
+When the main app's `OCR_SERVICE_URL` is set, the browser sends photos to the helper. If the helper is asleep, down, or takes longer than 3 minutes, the photo is read on Render instead, so uploads keep working either way.
+
+The helper is set up for [Modal](https://modal.com), whose free Starter plan includes $30 of compute a month. The helper uses one core only while reading and for 2 minutes after, so that covers thousands of photos. New Modal accounts are sometimes reviewed by hand before they can deploy. Once yours is active, run these from the repo root:
+
+```powershell
+backend\.venv\Scripts\pip install modal
+```
+```powershell
+backend\.venv\Scripts\modal setup
+```
+```powershell
+backend\.venv\Scripts\modal deploy ocr-helper/modal_app.py
+```
+
+Then on Render, set **pyq-lens → Environment → `OCR_SERVICE_URL`** to the `.modal.run` URL it prints. Details are in [`ocr-helper/README.md`](ocr-helper/README.md). A plain [`Dockerfile`](ocr-helper/Dockerfile) for other container hosts is in the same folder.
+
+### How much it can hold
+
+This Neon project has a 1 GiB storage limit on the Free plan. Photos themselves are not stored, only the text read from them and any cropped diagrams:
+
+| Paper | Stored size |
+|---|---|
+| Text only | about 5 KB |
+| With diagrams | about 35 KB |
+
+So even 2,000 papers take roughly 30–70 MB, a small fraction of the limit. Neon Free also has a monthly compute allowance; the database sleeps when nobody is using the site, so normal student use stays well inside it.
 
 ## Writing a good syllabus
 
@@ -141,21 +206,25 @@ Without a syllabus, topics are found automatically. That works, but the topic na
 
 ## Settings
 
-See [.env.example](.env.example). All settings are optional.
+See [.env.example](.env.example). All settings are optional. The app reads shell variables first, then `.env`, then `.env.local`.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | SQLite in `backend/data/` | Postgres URL for hosting |
-| `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | unset | Required with Postgres. Managed Neon Auth sign-in and token verification |
-| `MAX_UPLOAD_MB` | 15 | Upload size limit |
+| `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | unset | Required with Postgres and for the OCR helper. Neon Auth sign-in and token checking |
+| `OCR_SERVICE_URL` | unset | URL of the OCR helper. Photos are read there, with Render as the fallback |
+| `PYQ_OCR_ONLY` | off | `1` runs the app as an OCR helper (no database, only `/api/health` and `/api/ocr`) |
+| `PYQ_OCR_THREADS` | `1` | CPU threads for OCR; the Modal helper uses `2` |
+| `PYQ_OCR_ALLOW_ANON` | off | `1` lets an OCR helper start without Neon Auth. For local testing only |
+| `MAX_UPLOAD_MB` | 15 | Upload size limit per file |
+| `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |
 | `TESSERACT_CMD` | auto | Path to `tesseract` if it isn't on PATH |
 | `PYQ_OCR` | auto | Force an OCR engine: `rapidocr` or `tesseract` |
 | `PYQ_OCR_DET_SIDE` | `0` (no cap) | Longest side for text detection; `1024` keeps peak memory near 460 MB |
 | `PYQ_OCR_REC_BATCH` | RapidOCR default (6) | Lines recognised per batch; smaller uses less memory |
 | `PYQ_OCR_PASSES` | `2` | `1` reads each photo once (faster on slow CPUs) |
-| `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |
 | `PYQ_EMBEDDINGS` | `tfidf` | `sbert` for better matching (`pip install -r backend/requirements-ml.txt`, ~1 GB) |
-| `CORS_ORIGINS` | none | Only if the frontend is hosted on another domain |
+| `CORS_ORIGINS` | none | Only if the frontend is served from another domain (the OCR helper sets this to the Render site) |
 
 ## Tests
 
@@ -163,26 +232,38 @@ See [.env.example](.env.example). All settings are optional.
 cd backend; .venv\Scripts\python -m pytest
 ```
 
+The tests cover the question splitter, word-spacing fixes, page grouping, OCR extraction, the API end to end on the sample papers, and the OCR helper mode. They use a temporary SQLite database, never the hosted one.
+
 ## Limits to know about
 
 - Splitting papers into questions is heuristic. Every paper can be opened and corrected in the Papers tab, and the analysis updates immediately.
 - Numbering styles understood: `Q1.`, `1.`, `1)`, `(1)`, `1:`, `1/`, `1 Explain…`, parts `a)`/`(i)`. When printed numbers are unreadable (struck through, smudged), questions are found from the layout instead: a question ends at its `[N Marks]` tag and the next sentence starts the next one. Marks given once as `[2+1+2 Marks]` are shared out over the parts.
 - Patterns from fewer than 4 to 5 papers are weak. The app warns you when that's the case.
 - Handwritten papers OCR poorly. Printed or digital papers work best.
+- Without the OCR helper, photos are slow on Render Free (see above).
 - Past papers are a guide, not a guarantee. Cover the whole syllabus.
 
 ## Project layout
 
 ```
 backend/app/
-  main.py        API routes, serves the built frontend
-  extract.py     PDF / image / text → plain text (RapidOCR or Tesseract)
+  main.py        API routes, analysis cache, serves the built frontend
+  auth.py        checks Neon Auth sign-in tokens
+  extract.py     PDF / image / text → plain text (RapidOCR or Tesseract), upright detection
+  figures.py     crops diagrams out of photos and pages
+  pages.py       groups photos into papers (header, numbering, style), orders pages
   wordfix.py     puts back spaces OCR dropped ("deadlockavoidance")
   splitter.py    plain text → numbered questions with marks
   analysis.py    topic matching, trends, repeats, priority
-  db.py          SQLAlchemy models (Subject → Paper → Question)
+  db.py          SQLAlchemy models (Subject → Paper → Question, Figure)
   config.py      environment settings
-backend/tests/   splitter unit tests + end-to-end API tests on the sample papers
-frontend/src/    React app (pages/, components/)
+backend/tests/   unit and end-to-end tests
+frontend/src/
+  AuthGate.tsx   sign-in and sign-up screens
+  batchStore.ts  photo batches that keep reading while you browse
+  api.ts         API client (sends photos to the OCR helper when set)
+  pages/, components/
+ocr-helper/      OCR helper for Modal (modal_app.py) or any Docker host
+render.yaml      Render Blueprint
 samples/         sample paper generator and loader
 ```
