@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: pyq-lens
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: UPLOAD_KEY
+        sync: false
+      - key: INSTALL_RAPIDOCR
+        value: "false"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OMP_THREAD_LIMIT
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"

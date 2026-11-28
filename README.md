@@ -99,17 +99,16 @@ This creates six made-up Operating Systems papers (2019 to 2024) with patterns p
 
 ## Host it online for free
 
-The app is one Docker image: the API also serves the built website. Free hosts wipe their disk when they restart, so keep the data in a free Postgres database.
+The [Render Blueprint](https://render.com/docs/infrastructure-as-code) in `render.yaml` deploys the website and API together on a Free Docker web service. A free Neon Postgres database keeps subjects, papers, and analysis data across Render restarts.
 
-1. **Database:** create a free project on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and copy its connection string.
-2. **App:** deploy the Dockerfile to either of these:
-   - **[Hugging Face Spaces](https://huggingface.co/spaces)** (free CPU with 16 GB RAM): create a Space with the *Docker* SDK and push this repo. The image listens on port 7860, which is the Spaces default. Add `app_port: 7860` and `sdk: docker` to the Space's README front matter.
-   - **[Render](https://render.com)** or **[Koyeb](https://www.koyeb.com)**: create a new web service from your GitHub repo and choose Docker. They set `PORT` automatically.
-3. **Settings** (as environment variables or secrets on the host):
-   - `DATABASE_URL`: the Postgres connection string
-   - `UPLOAD_KEY`: a password. Anyone can view the analysis, but adding or editing papers needs this key, so a link shared with 50 classmates can't be vandalised.
+1. Push the repo, including `render.yaml`, to GitHub.
+2. Create a free [Neon](https://neon.com) project. Click **Connect** and copy the Postgres connection string, including its SSL settings.
+3. In the [Render dashboard](https://dashboard.render.com/), choose **New → Blueprint**, connect the GitHub repo, and enter the two values when prompted:
+   - `DATABASE_URL` is the Neon connection string.
+   - `UPLOAD_KEY` is a password you choose for adding, editing, or deleting data. Anyone with the site URL can view the papers and analysis.
+4. Once the service is live, open its `onrender.com` URL. The first visit after the service sleeps can take about a minute.
 
-Free tiers sleep when idle, so the first visit after a while can take 30 to 60 seconds.
+The Free deployment uses Tesseract to keep OCR lighter on Render's 512 MB instance. It reads text from scans and photos. RapidOCR offers better accuracy on difficult phone photos and supports cropping diagrams from them in the local Docker build. Large scans can take longer on the free instance.
 
 ## Writing a good syllabus
 

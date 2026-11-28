@@ -20,12 +20,15 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(BASE_DIR.parent / ".env")
 DATA_DIR = Path(os.getenv("PYQ_DATA_DIR", BASE_DIR / "data"))
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+ON_RENDER = os.getenv("RENDER") == "true"
 
 
 def _database_url() -> str:
     url = os.getenv("DATABASE_URL", "").strip()
+    if ON_RENDER and not url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+        raise RuntimeError("Set DATABASE_URL to a Postgres connection string on Render.")
     if not url:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
         return f"sqlite:///{(DATA_DIR / 'pyqlens.db').as_posix()}"
     # Neon / Supabase hand out postgres:// or postgresql:// URLs; SQLAlchemy
     # needs the driver spelled out to use psycopg 3.
@@ -40,6 +43,8 @@ DATABASE_URL = _database_url()
 # If set, creating/editing/deleting anything requires the X-Upload-Key header.
 # Viewing analysis stays open to everyone.
 UPLOAD_KEY = os.getenv("UPLOAD_KEY", "").strip()
+if ON_RENDER and not UPLOAD_KEY:
+    raise RuntimeError("Set UPLOAD_KEY before deploying PYQ Lens on Render.")
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
 
