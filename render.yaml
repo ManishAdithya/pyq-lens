@@ -3,6 +3,11 @@ services:
     name: pyq-lens
     runtime: docker
     plan: free
+    # Same region as the Neon database (aws-ap-southeast-1, Singapore): every
+    # query is then a ~2 ms hop instead of a ~170 ms trip across the Pacific.
+    # Render can't move a service between regions; changing this means
+    # creating the service again.
+    region: singapore
     healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
