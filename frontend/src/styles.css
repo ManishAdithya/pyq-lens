@@ -2158,3 +2158,63 @@ tr.detail td {
   font-size: 0.74rem;
   color: var(--muted);
 }
+
+/* ------------------------------------------------- hosted-site notice */
+.hosted-notice {
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: var(--due-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.hosted-notice h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--due);
+  letter-spacing: -0.01em;
+}
+.hosted-notice ul {
+  margin: 0;
+  padding: 0 0 0 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.hosted-notice strong {
+  color: var(--text);
+}
+.hosted-notice-local {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--text-2);
+}
+.hosted-notice-local a {
+  color: var(--cyan);
+}
+label.hosted-notice-accept {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(251, 191, 36, 0.2);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.auth-form .hosted-notice-accept input,
+.hosted-notice-accept input {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--violet);
+  cursor: pointer;
+}

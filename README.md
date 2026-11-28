@@ -65,44 +65,106 @@ React dashboard
 
 ## Run it on your computer
 
-### Option A: Docker (easiest, includes OCR)
+The shared website runs on free hosting, where each photo takes 20–40 seconds. On your own laptop it takes about 5–10 seconds (it uses up to 8 of your CPU cores), nothing falls asleep, and your papers stay on your computer. You don't need an account or any API keys.
 
-Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then:
+There are two ways to set it up. **Docker** is the fewest steps. **Python + Node** needs no Docker and is easier to update and change.
+
+### What you need
+
+| | Docker way | Python + Node way |
+|---|---|---|
+| Git | [git-scm.com](https://git-scm.com/downloads) | [git-scm.com](https://git-scm.com/downloads) |
+| Docker Desktop | [docker.com](https://www.docker.com/products/docker-desktop/) | not needed |
+| Python 3.10–3.12 | not needed | [python.org](https://www.python.org/downloads/). On Windows, tick **Add python.exe to PATH** while installing |
+| Node.js 18 or newer | not needed | [nodejs.org](https://nodejs.org/) (the LTS version) |
+| Disk space | about 2 GB | about 1 GB |
+
+Any laptop from the last few years with 4 GB of RAM or more is enough.
+
+### Step 1: Get the code from GitHub
+
+1. Open https://github.com/ManishAdithya/pyq-lens.
+2. Click the green **Code** button. You can either copy the HTTPS link (used below) or choose **Download ZIP** and unzip it if you don't want to install Git.
+3. Open a terminal (PowerShell on Windows, Terminal on macOS) in the folder where you keep projects, and run:
 
 ```powershell
 git clone https://github.com/ManishAdithya/pyq-lens.git
 ```
 ```powershell
-cd pyq-lens; docker compose up --build
+cd pyq-lens
 ```
 
-Open http://localhost:8000.
+Every command below is run from this `pyq-lens` folder.
 
-### Option B: Without Docker
+### Step 2, Docker way: build and start
 
-You need Python 3.10+ and Node.js 18+.
+Start Docker Desktop and wait until it says it is running. Then:
 
 ```powershell
-cd backend; python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
+docker compose up --build
+```
+
+The first build downloads Python, Node and the OCR models, so it takes 5–10 minutes. Later starts take a few seconds. When the log says `Uvicorn running`, go to step 3.
+
+- To stop it, press `Ctrl+C`, or run `docker compose down`.
+- To start it again later, run `docker compose up` (without `--build`).
+- Your subjects and papers are kept in a Docker volume called `pyqlens-data`, so they survive restarts.
+
+### Step 2, Python + Node way: install and start
+
+**a. Create a Python environment and install the backend** (about 3 minutes):
+
+```powershell
+python -m venv backend\.venv
 ```
 ```powershell
-cd frontend; npm install; npm run build
+backend\.venv\Scripts\pip install -r backend\requirements-dev.txt -r backend\requirements-ocr.txt
 ```
+
+`requirements-ocr.txt` adds RapidOCR (about 100 MB) for reading phone photos and scanned papers. Without it, only digital PDFs and pasted text work.
+
+**b. Build the website** (about 1 minute):
+
+```powershell
+cd frontend; npm install; npm run build; cd ..
+```
+
+**c. Start the server:**
+
 ```powershell
 backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000
 ```
 
-Open http://localhost:8000. (On macOS or Linux, use `.venv/bin/` instead of `.venv\Scripts\`.)
+Leave this terminal open while you use the app, and press `Ctrl+C` to stop it. Next time, only step c is needed.
 
-For **phone photos and scanned papers**, also install the OCR extra (about 100 MB, no system program needed):
+On macOS or Linux, use `python3` in step a, and `backend/.venv/bin/` instead of `backend\.venv\Scripts\`.
+
+### Step 3: Open it
+
+Go to http://localhost:8000. There is no sign-in on your own copy: click **New subject** and upload papers straight away.
+
+- Your data is saved in `backend/data/pyqlens.db` (in the Docker volume for the Docker way). Copy that file to back it up.
+- Other devices on the same Wi-Fi can use it too. Start the server with `--host 0.0.0.0` added, then open `http://<your laptop's IP>:8000` on the phone.
+
+### Updating to the latest version
 
 ```powershell
-backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt
+git pull
 ```
 
-This installs RapidOCR, which copes well with tilted, unevenly lit phone photos. Tesseract also works as a fallback if it's installed (on Windows, `TESSERACT_CMD` in `.env` points to it). Digital PDFs and pasted text work without either.
+Then either rebuild with `docker compose up --build`, or repeat steps a, b and c for the Python + Node way. Your saved papers are kept either way.
 
-Without `DATABASE_URL`, the app uses a local SQLite file and needs no sign-in. With a Postgres `DATABASE_URL`, Neon Auth is required (see [Settings](#settings)).
+### If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `python` or `npm` is not recognised | Close and reopen the terminal after installing. On Windows, reinstall Python with **Add python.exe to PATH** ticked. |
+| `Address already in use` / port 8000 busy | Use another port, such as `--port 8001` (or change `8000:7860` to `8001:7860` in `docker-compose.yml`), and open http://localhost:8001. |
+| Photos say OCR is not available | Install the OCR extra: `backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt`, then restart the server. |
+| The page is blank or out of date after `git pull` | Rebuild the website (step b) and restart the server. |
+| It asks you to sign in | A `.env` or `.env.local` file sets `NEON_AUTH_*` or `DATABASE_URL`. Remove those lines to use the local, sign-in-free copy. |
+
+Optional: Tesseract also works as a fallback OCR engine if it's installed (on Windows, `TESSERACT_CMD` in `.env` points to it). With a Postgres `DATABASE_URL`, Neon Auth is required (see [Settings](#settings)).
 
 ### Frontend development (hot reload)
 
@@ -143,7 +205,7 @@ Both are in **Singapore** (Render `singapore`, Neon `aws-ap-southeast-1`). Openi
    - `DATABASE_URL`: the Neon connection string
    - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`: from `.env.local`
    - `OCR_SERVICE_URL`: leave empty unless you set up the [OCR helper](#faster-photo-reading-with-an-ocr-helper)
-5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects.
+5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects. Before using it, everyone ticks a box accepting the shared site's limits (slow photos, free hosting, no backups), with a link to the guide for running it locally. A copy on your own computer never shows this box.
 
 Render can't move an existing service to another region. To change regions, disconnect the old Blueprint, delete the old service, and create a new Blueprint.
 
@@ -218,7 +280,8 @@ See [.env.example](.env.example). All settings are optional. The app reads shell
 | `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | unset | Required with Postgres and for the OCR helper. Neon Auth sign-in and token checking |
 | `OCR_SERVICE_URL` | unset | URL of the OCR helper. Photos are read there, with Render as the fallback |
 | `PYQ_OCR_ONLY` | off | `1` runs the app as an OCR helper (no database, only `/api/health` and `/api/ocr`) |
-| `PYQ_OCR_THREADS` | `1` | CPU threads for OCR; the Modal helper uses `2` |
+| `PYQ_OCR_THREADS` | `1` on Render, otherwise your CPU cores (up to 8) | CPU threads for OCR; the Modal helper uses `2` |
+| `PYQ_HOSTED_NOTICE` | on for Render, off elsewhere | Shows the shared site's limits on sign-up; people must tick them before using the site |
 | `PYQ_OCR_ALLOW_ANON` | off | `1` lets an OCR helper start without Neon Auth. For local testing only |
 | `MAX_UPLOAD_MB` | 15 | Upload size limit per file |
 | `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |

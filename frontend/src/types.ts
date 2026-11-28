@@ -90,6 +90,7 @@ export interface Health {
   auth_url: string
   ocr_url?: string
   ocr_only?: boolean
+  hosted_notice?: boolean
 }
 
 export interface PageRead {

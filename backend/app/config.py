@@ -59,8 +59,16 @@ if OCR_ONLY and not (NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL) and os.getenv("P
     # An OCR helper reachable on the internet must only serve signed-in users.
     raise RuntimeError("An OCR helper needs NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL to check sign-ins.")
 # ONNX threads per OCR run. Render Free has a fraction of one CPU (keep 1); a
-# Modal core is 2 vCPUs (set 2).
-OCR_THREADS = max(1, int(os.getenv("PYQ_OCR_THREADS", "1") or 1))
+# Modal core is 2 vCPUs (set 2). On your own computer use its cores (up to 8):
+# a photo that takes ~28 s on one thread takes ~6 s on eight, same text.
+_default_threads = 1 if ON_RENDER else min(8, os.cpu_count() or 1)
+OCR_THREADS = max(1, int(os.getenv("PYQ_OCR_THREADS", "") or _default_threads))
+
+# The shared website asks people to accept its limits (slow photo reading,
+# free-plan hosting) before using it. A copy run on someone's own computer
+# has none of those, so it skips the notice. On by default only on Render.
+_notice = os.getenv("PYQ_HOSTED_NOTICE", "").strip().lower()
+HOSTED_NOTICE = _notice in ("1", "true", "yes") if _notice else ON_RENDER
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
 

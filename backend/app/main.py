@@ -22,7 +22,8 @@ from sqlalchemy.orm import Session, lazyload
 from . import analysis
 from .auth import current_owner
 from .config import (
-    CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL, OCR_ONLY, OCR_SERVICE_URL,
+    CORS_ORIGINS, FRONTEND_DIST, HOSTED_NOTICE, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL, OCR_ONLY,
+    OCR_SERVICE_URL,
 )
 from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
 from .figures import MARKER_RE as FIG_MARKER
@@ -150,6 +151,8 @@ def health() -> dict:
         # Where the browser should send photos to be read ("" = this server).
         "ocr_url": OCR_SERVICE_URL,
         "ocr_only": OCR_ONLY,
+        # Ask people to accept the shared site's limits before using it.
+        "hosted_notice": HOSTED_NOTICE,
     }
 
 

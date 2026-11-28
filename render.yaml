@@ -25,6 +25,10 @@ services:
       # upright, keeps diagrams). With the limits below it peaks around
       # 460 MB, inside Render Free's 512 MB. Render passes this to the
       # Docker build as a build argument.
+      # Ask visitors to accept the shared site's limits (slow photo reading,
+      # free hosting) before using it. Local copies never show this.
+      - key: PYQ_HOSTED_NOTICE
+        value: "1"
       - key: INSTALL_RAPIDOCR
         value: "true"
       # Run text detection at most 1024 px wide: the memory spike comes from

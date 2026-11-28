@@ -244,3 +244,5 @@ def test_ocr_endpoint_reads_without_touching_subjects(client):
     assert body["figures"] == [] and body["ocr_used"] is False
     health = client.get("/api/health").json()
     assert health["ocr_url"] == "" and health["ocr_only"] is False
+    # A copy run locally never asks people to accept the hosted site's limits.
+    assert health["hosted_notice"] is False

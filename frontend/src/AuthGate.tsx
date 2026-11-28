@@ -4,6 +4,7 @@ import { BetterAuthReactAdapter } from '@neon/auth/react/adapters'
 import { api, setOcrHelper, setTokenProvider } from './api'
 import App from './App'
 import { closeAllBatches } from './batchStore'
+import HostedNotice, { acceptNotice, noticeAccepted } from './components/HostedNotice'
 import { Logo } from './components/Icon'
 
 /** Seconds-since-epoch expiry from a JWT, or 0 if it can't be read. */
@@ -107,7 +108,10 @@ function Waiting({ text }: { text: string }) {
   )
 }
 
-function Account({ client }: { client: AuthClient }) {
+/** What the server says about this copy of PYQ Lens. */
+type Site = { notice: boolean; fastPhotos: boolean }
+
+function Account({ client, site }: { client: AuthClient; site: Site }) {
   const { data, isPending, error: sessionError } = client.useSession()
   const user = data?.user
   const previousUser = useRef<string | undefined>(undefined)
@@ -116,6 +120,15 @@ function Account({ client }: { client: AuthClient }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  // The shared site's limits must be accepted (once per browser) before use.
+  const [accepted, setAccepted] = useState(() => !site.notice || noticeAccepted())
+  const [agreed, setAgreed] = useState(false)
+  const mustAgree = creating && !accepted
+
+  function accept() {
+    acceptNotice()
+    setAccepted(true)
+  }
 
   useEffect(() => {
     if (isPending) return
@@ -137,6 +150,10 @@ function Account({ client }: { client: AuthClient }) {
     const fields = new FormData(event.currentTarget)
     const email = String(fields.get('email')).trim()
     const password = String(fields.get('password'))
+    if (mustAgree) {
+      if (!agreed) return
+      accept()
+    }
     setPending(true)
     setError('')
     setMessage('')
@@ -172,6 +189,32 @@ function Account({ client }: { client: AuthClient }) {
     }
   }
 
+  if (user && !accepted) {
+    return (
+      <AuthLayout>
+        <div className="auth-card">
+          <div className="brand auth-brand-mobile">
+            <Logo size={26} />
+            <span>PYQ Lens</span>
+          </div>
+          <div className="auth-heading">
+            <h1>One thing first</h1>
+            <p>Please read how the shared website works before you continue.</p>
+          </div>
+          <HostedNotice checked={agreed} onChange={setAgreed} fastPhotos={site.fastPhotos} />
+          <button className="btn primary lg auth-submit" type="button" disabled={!agreed} onClick={accept}>
+            Accept and continue
+          </button>
+          <p className="auth-switch">
+            Signed in as {user.email}.{' '}
+            <button type="button" className="link" disabled={pending} onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </p>
+        </div>
+      </AuthLayout>
+    )
+  }
   if (user) {
     return <App key={user.id} account={{ name: user.name, email: user.email, signOut, pending, error }} />
   }
@@ -260,9 +303,16 @@ function Account({ client }: { client: AuthClient }) {
             </span>
             {creating && <em className="field-hint">Use 8 or more characters.</em>}
           </label>
-          <button className="btn primary lg auth-submit" disabled={pending}>
+          {mustAgree && <HostedNotice checked={agreed} onChange={setAgreed} fastPhotos={site.fastPhotos} />}
+          <button className="btn primary lg auth-submit" disabled={pending || (mustAgree && !agreed)}>
             {pending && <span className="spinner small" aria-hidden="true" />}
-            {pending ? 'Please wait…' : creating ? 'Create account' : 'Sign in'}
+            {pending
+              ? 'Please wait…'
+              : creating
+                ? mustAgree
+                  ? 'Accept and create account'
+                  : 'Create account'
+                : 'Sign in'}
           </button>
         </form>
 
@@ -279,14 +329,16 @@ function Account({ client }: { client: AuthClient }) {
 
 export default function AuthGate() {
   const [client, setClient] = useState<AuthClient | null>()
+  const [site, setSite] = useState<Site>({ notice: false, fastPhotos: false })
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     void api
       .health()
-      .then(({ auth_url, ocr_url }) => {
+      .then(({ auth_url, ocr_url, hosted_notice }) => {
         if (active) {
           setOcrHelper(ocr_url)
+          setSite({ notice: Boolean(hosted_notice), fastPhotos: Boolean(ocr_url) })
           const authClient = auth_url ? createClient(auth_url) : null
           setClient(() => authClient)
         }
@@ -311,5 +363,5 @@ export default function AuthGate() {
     )
   }
   if (client === undefined) return <Waiting text="Connecting to PYQ Lens… (a sleeping server can take up to a minute)" />
-  return client === null ? <App /> : <Account client={client} />
+  return client === null ? <App /> : <Account client={client} site={site} />
 }
