@@ -8,7 +8,7 @@ import { Logo } from './components/Icon'
 
 function createClient(url: string) {
   const client = createAuthClient(url, { adapter: BetterAuthReactAdapter() })
-  setTokenProvider(async () => (await client.$fetch<{ token: string }>('/token')).data?.token)
+  setTokenProvider(async () => (await client.getSession()).data?.session.token)
   return client
 }
 
