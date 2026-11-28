@@ -110,7 +110,7 @@ function Waiting({ text }: { text: string }) {
 }
 
 /** What the server says about this copy of PYQ Lens. */
-type Site = { notice: boolean; fastPhotos: boolean }
+type Site = { notice: boolean }
 
 function Account({ client, site }: { client: AuthClient; site: Site }) {
   const { data, isPending, error: sessionError } = client.useSession()
@@ -200,9 +200,9 @@ function Account({ client, site }: { client: AuthClient; site: Site }) {
           </div>
           <div className="auth-heading">
             <h1>One thing first</h1>
-            <p>Please read how the shared website works before you continue.</p>
+            <p>Please read this before you continue.</p>
           </div>
-          <HostedNotice checked={agreed} onChange={setAgreed} fastPhotos={site.fastPhotos} />
+          <HostedNotice checked={agreed} onChange={setAgreed} />
           <button className="btn primary lg auth-submit" type="button" disabled={!agreed} onClick={accept}>
             Accept and continue
           </button>
@@ -304,7 +304,7 @@ function Account({ client, site }: { client: AuthClient; site: Site }) {
             </span>
             {creating && <em className="field-hint">Use 8 or more characters.</em>}
           </label>
-          {mustAgree && <HostedNotice checked={agreed} onChange={setAgreed} fastPhotos={site.fastPhotos} />}
+          {mustAgree && <HostedNotice checked={agreed} onChange={setAgreed} />}
           <button className="btn primary lg auth-submit" disabled={pending || (mustAgree && !agreed)}>
             {pending && <span className="spinner small" aria-hidden="true" />}
             {pending
@@ -339,7 +339,7 @@ export default function AuthGate() {
 
 function Gate() {
   const [client, setClient] = useState<AuthClient | null>()
-  const [site, setSite] = useState<Site>({ notice: false, fastPhotos: false })
+  const [site, setSite] = useState<Site>({ notice: false })
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
@@ -348,7 +348,7 @@ function Gate() {
       .then(({ auth_url, ocr_url, hosted_notice }) => {
         if (active) {
           setOcrHelper(ocr_url)
-          setSite({ notice: Boolean(hosted_notice), fastPhotos: Boolean(ocr_url) })
+          setSite({ notice: Boolean(hosted_notice) })
           const authClient = auth_url ? createClient(auth_url) : null
           setClient(() => authClient)
         }

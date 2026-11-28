@@ -205,7 +205,7 @@ Both are in **Singapore** (Render `singapore`, Neon `aws-ap-southeast-1`). Openi
    - `DATABASE_URL`: the Neon connection string
    - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`: from `.env.local`
    - `OCR_SERVICE_URL`: leave empty unless you set up the [OCR helper](#faster-photo-reading-with-an-ocr-helper)
-5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects. Before using it, everyone ticks a box accepting the shared site's limits (slow photos, free hosting, no backups), with a link to the guide for running it locally. A copy on your own computer never shows this box.
+5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects. Before using it, everyone ticks a box saying they understand that photos are slow here (PDFs are fine), with a link to the guide for running it locally. A copy on your own computer never shows this box.
 
 Render can't move an existing service to another region. To change regions, disconnect the old Blueprint, delete the old service, and create a new Blueprint.
 
@@ -281,7 +281,7 @@ See [.env.example](.env.example). All settings are optional. The app reads shell
 | `OCR_SERVICE_URL` | unset | URL of the OCR helper. Photos are read there, with Render as the fallback |
 | `PYQ_OCR_ONLY` | off | `1` runs the app as an OCR helper (no database, only `/api/health` and `/api/ocr`) |
 | `PYQ_OCR_THREADS` | `1` on Render, otherwise your CPU cores (up to 8) | CPU threads for OCR; the Modal helper uses `2` |
-| `PYQ_HOSTED_NOTICE` | on for Render, off elsewhere | Shows the shared site's limits on sign-up; people must tick them before using the site |
+| `PYQ_HOSTED_NOTICE` | on for Render, off elsewhere | Shows the slow-photos note on sign-up; people must tick it before using the site |
 | `PYQ_OCR_ALLOW_ANON` | off | `1` lets an OCR helper start without Neon Auth. For local testing only |
 | `MAX_UPLOAD_MB` | 15 | Upload size limit per file |
 | `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |
