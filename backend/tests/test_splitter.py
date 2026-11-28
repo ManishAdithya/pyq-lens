@@ -175,6 +175,64 @@ def test_ambiguous_ocr_numbers_follow_the_sequence():
     assert numbers(split_questions("Q4. Explain the link register. [6]\nQs. What is BIC? [5]")) == ["4", "5"]
 
 
+def test_loose_numbering_styles():
+    for style in ("({n}) ", "{n}: ", "{n} "):
+        text = "\n".join(style.format(n=n) + f"Explain topic number {n} in detail. [5 Marks]" for n in (1, 2, 3))
+        assert numbers(split_questions(text)) == ["1", "2", "3"], style
+    # Data lines that start with a number are not questions.
+    text = "1 Explain the box plot. [5 Marks]\n12, 15, 18, 20 are the values.\n2 Explain the IQR. [5 Marks]"
+    assert numbers(split_questions(text)) == ["1", "2"]
+
+
+# Real OCR of a paper whose printed numbers were struck through by hand:
+# "1." and "4." came out as ".", 2 and 3 lost their dots, 5-10 vanished.
+STRUCK_NUMBERS = """B.Tech. Mid-Term (Missed) Examination
+Semester 7-CSE (Academic Year 2026-2027)
+Duration-2 Hours Maximum Marks - 50
+Roll o.
+. A univerity combines aendance records from its campus system and examination records from
+its academic management system. Recommend an appropriate solution for each problem.
+[4 Marks] [CO1] [L3 - Apply]
+a) The same student appears twice because two different student-ID formats were used.
+b) Attendance is recorded as 0.85 in one system and 85% in another.
+2 A dataset contains customer satisfaction ratings recorded as Poor, Fair, Good, and Excellent.
+Recommend a suitable encoding technique. [5 Marks] [CO1] [L2 - Understand]
+. A manufacturing unit records the following machine operating temperatures (C): 64, 66, 65,
+67, 63, 68, 66, 65, 102. The mean is 68.44 C. [2+t-2 Marks] [CO2] [L3 - Apply 1
+a) Calculate the Z-score of the reading 102 C
+b) Using the criterion (Z> 2), determine whether this reading should be flagged.
+c) Explain why the analyst should investigate the reading before deleting it.
+Page 1 of 2
+Compare Feature selection and feature extraction with respect to their objectives and the
+operations performed. Illustrate each with a suitable example. [6 marks] [CO2] [L3 - Apply ]
+The following are the daily sales values (in units) recorded by a store:[2+2+1 Marks] [CO 2] [L2]
+12, 18, 21, 25, 27, 31, 35, 38, 42, 48
+a) Divide the data into 5 equal-frequency bins.
+b) Perform smoothing by bin means for each bin.
+c) State how the resulting bins can be represented effectively using a suitable data visualization
+technique.
+A supermarket collects data about customer purchases. Explain how data science can be used.
+Describe the major stages involved in converting the collected data into insights.
+[5 Marks] [CO1] [1.2 - Understand ]
+--End of Question Paper-"""
+
+
+def test_questions_found_when_printed_numbers_are_unreadable():
+    qs = split_questions(STRUCK_NUMBERS)
+    assert numbers(qs) == ["1(a)", "1(b)", "2", "3(a)", "3(b)", "3(c)", "4", "5(a)", "5(b)", "5(c)", "6"]
+    marks = {q.number: q.marks for q in qs}
+    # "[2+t-2 Marks]" is 2+1+2, shared out over the three parts.
+    assert [marks["3(a)"], marks["3(b)"], marks["3(c)"]] == [2, 1, 2]
+    assert [marks["5(a)"], marks["5(b)"], marks["5(c)"]] == [2, 2, 1]
+    assert marks["2"] == 5 and marks["4"] == 6 and marks["6"] == 5
+    assert qs[0].context.startswith("A univerity combines")
+
+
+def test_numbered_papers_are_not_renumbered_by_the_fallback():
+    text = "Q1. Explain paging. [5 Marks]\nQ2. What is a TLB? [2 Marks]\nQ4. Explain thrashing. [3 Marks]"
+    assert numbers(split_questions(text)) == ["1", "2", "4"]
+
+
 def test_misread_roman_parts_are_renumbered():
     text = (
         "Q6. Assume that R0 = 0x200D and registers R4-R6 are stored.\n"

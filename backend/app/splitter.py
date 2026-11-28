@@ -38,6 +38,13 @@ _MAIN_Q = re.compile(
     re.IGNORECASE,
 )
 _MAIN_NUM = re.compile(r"^(\d{1,2})\s*(?:\.(?!\d)|\))\s*(.*)$")
+# Accepted only when the number is the next one in sequence (they look like
+# data or sub-parts otherwise): "(1) Explain", "1: Explain", "1 Explain".
+_MAIN_LOOSE = [
+    re.compile(r"^\((\d{1,2})\)\s*([A-Z].*)$"),
+    re.compile(r"^(\d{1,2})\s*:\s+([A-Za-z].*)$"),
+    re.compile(r"^(\d{1,2})\s+([A-Z][a-z].*)$"),
+]
 _COMBO = re.compile(
     r"^(?:Q(?:ues(?:tion)?)?\s*[\.\-:]?\s*)?(\d{1,2})\s*[\.\-]?\s*(?:\(([a-h])\)|([a-h])[\)\.])\s*(.*)$",
     re.IGNORECASE,
@@ -86,7 +93,7 @@ _TRAIL_WORD = re.compile(r"(?<![\w.])(\d{1,2}(?:\.\d)?)\s*(?:marks?|mks?|M)\s*\.
 _TRAIL_BARE = re.compile(r"(?<=[\.\?\):;])\s+(\d{1,2})\s*$")
 # A bracketed marks tag anywhere, with any outcome-code tags next to it.
 _INLINE_TAGS = re.compile(
-    r"(?:\[\s*(?:CO|BL|L|K)\s*\d+\s*\]\s*)*\[\s*(\d{1,2})\s*marks?\s*\](?:\s*\[\s*(?:CO|BL|L|K)\s*\d+\s*\])*",
+    r"(?:\[\s*(?:CO|BL|L|K)\s*\d+\s*\]\s*)*\[\s*(\d{1,2}(?:\s*\+\s*\d{1,2})*)\s*marks?\s*\](?:\s*\[\s*(?:CO|BL|L|K)\s*\d+\s*\])*",
     re.IGNORECASE,
 )
 
@@ -169,7 +176,26 @@ def normalize_text(text: str) -> str:
     text = re.sub(r"[\{\[]\s*(\d{1,2}(?:\s*marks?)?)\s*[\}\]]", r"[\1]", text, flags=re.IGNORECASE)
     text = _BAD_TAG.sub(lambda m: f"[{m.group(1)}]", text)
     text = re.sub(r"\]\s*\|\s*\[", "][", text)  # "[5Marks]|[CO1]"
+    # "[2+t-2 Marks]": in a marks sum OCR reads 1 as t/l/I and + as -.
+    text = _MARKS_SUM.sub(_fix_marks_sum, text)
+    # Bloom level written out: "[L3 - Apply]", "[L2 – Understand ]", OCR'd "[1.2 - Understand]".
+    text = _LEVEL_WORD.sub(lambda m: f"[L{m.group(1)}]", text)
     return _MIDLINE_Q.sub("\n", text)
+
+
+_MARKS_SUM = re.compile(r"\[\s*(\d[\d\s+tTlIi\-]*\d)\s*(marks?)\s*\]", re.IGNORECASE)
+_LEVEL_WORD = re.compile(
+    r"\[\s*(?:L|BL|K|[1lI]\.?)\s*(\d)\s*[-–:]\s*[A-Za-z]+\s*[\]\|1l]?(?=\s|$|\[)", re.IGNORECASE
+)
+
+
+def _fix_marks_sum(m: re.Match) -> str:
+    inner = re.sub(r"\s+", "", m.group(1))
+    if "+" not in inner and "-" not in inner and not re.search(r"\d[tTlIi]", inner):
+        return m.group(0)
+    inner = re.sub(r"[tTlIi]", "1", inner).replace("-", "+")
+    inner = re.sub(r"\++", "+", inner)
+    return f"[{inner} {m.group(2)}]"
 
 
 def _clean_lines(text: str) -> list[str]:
@@ -226,8 +252,9 @@ def extract_marks(text: str) -> tuple[str, float | None]:
         # OCR of a question that wraps onto two lines can put the marks column
         # in the middle: "... in an ARM Cortex- [5Marks][CO1][L2] M4 processor ...".
         m = _INLINE_TAGS.search(text)
-        if m and 0 < int(m.group(1)) <= 30:
-            marks = float(m.group(1))
+        total = sum(int(x) for x in re.findall(r"\d+", m.group(1))) if m else 0
+        if m and 0 < total <= 30:
+            marks = float(total)
             text = (text[: m.start()].rstrip() + " " + text[m.end():].lstrip()).strip()
     return text.strip(" -:;,|"), marks
 
@@ -241,6 +268,7 @@ class _Parser:
         self.section = ""
         self.section_reset = False
         self.main_no: int | None = None
+        self.main_start = 0
         self.main_open = False
         self.stem: list[str] = []
         self.stem_marks: float | None = None
@@ -272,6 +300,8 @@ class _Parser:
         self._flush_sub()
         if self.main_no is not None and not self.had_subs:
             self._emit(str(self.main_no), self.stem, "", self.stem_marks)
+        elif self.main_no is not None:
+            self._share_stem_marks()
         self.stem, self.stem_marks, self.had_subs, self.letter_subs = [], None, False, False
         self.main_open = False
 
@@ -286,8 +316,27 @@ class _Parser:
         # Numbers must move forward; small skips are fine (OR choices, missing pages).
         return self.main_no < n <= self.main_no + (6 if explicit_q else 3)
 
+    def _share_stem_marks(self) -> None:
+        """Marks printed once for the whole question ("[2+1+2 Marks]") go to its
+        parts when the parts have none of their own."""
+        parts = self.out[self.main_start:]
+        if not parts or any(q.marks is not None for q in parts):
+            return
+        stem = " ".join(self.stem)
+        m = re.search(r"\[\s*(\d{1,2}(?:\s*\+\s*\d{1,2})+)\s*marks?", stem, re.IGNORECASE)
+        terms = [float(x) for x in re.findall(r"\d+", m.group(1))] if m else []
+        if len(terms) == len(parts):
+            for q, t in zip(parts, terms):
+                q.marks = t
+            return
+        total = sum(terms) if terms else (extract_marks(stem)[1] or self.stem_marks)
+        if total:
+            for q in parts:
+                q.marks = round(total / len(parts), 2)
+
     def start_main(self, n: int, rest: str) -> None:
         self._flush_main()
+        self.main_start = len(self.out)
         self.main_no = n
         self.main_open = True
         self.section_reset = False
@@ -367,6 +416,17 @@ class _Parser:
             self._split_inline_sub()
             return
 
+        for rx in _MAIN_LOOSE:
+            m = rx.match(line)
+            if m:
+                n = int(m.group(1))
+                expected = 1 if self.main_no is None else self.main_no + 1
+                if n == expected or (self.section_reset and n > 0):
+                    self.start_main(n, m.group(2))
+                    self._split_inline_sub()
+                    return
+                break
+
         m = _SUB.match(line)
         if m and self.main_no is not None:
             letter = (m.group(1) or m.group(2)).lower()
@@ -411,8 +471,95 @@ class _Parser:
         return self.out
 
 
-def split_questions(text: str) -> list[ParsedQuestion]:
+def _parse(lines: list[str]) -> list[ParsedQuestion]:
     parser = _Parser()
-    for line in _clean_lines(text):
+    for line in lines:
         parser.feed(line)
     return parser.finish()
+
+
+def _main_count(qs: list[ParsedQuestion]) -> int:
+    return len({re.match(r"\d+", q.number).group() for q in qs if re.match(r"\d+", q.number)})
+
+
+def split_questions(text: str, infer: bool = True) -> list[ParsedQuestion]:
+    """Split a paper's text into questions.
+
+    With `infer`, papers whose printed numbers are unreadable (struck through
+    by hand, smudged, cut off) are also tried without relying on numbers; that
+    reading is used only when it finds clearly more questions.
+    """
+    lines = _clean_lines(text)
+    numbered = _parse(lines)
+    if not infer:
+        return numbered
+    inferred_lines = infer_numbers(lines)
+    if inferred_lines is None:
+        return numbered
+    inferred = _parse(inferred_lines)
+    if _main_count(numbered) >= 0.6 * _main_count(inferred):
+        return numbered
+    return inferred
+
+
+# ---------------------------------------------------- questions without numbers
+
+_HEADER_LINE = re.compile(
+    r"examination|\broll\b|maximum\s*mar|duration|semester|academic\s*year|instructions?|"
+    r"school\s*of|campus|vidyapeetham|university|college|institute|time\s*:|max\.?\s*marks",
+    re.IGNORECASE,
+)
+_HAS_MARKS = re.compile(r"\[\s*\d{1,2}(?:\s*\+\s*\d{1,2})*\s*marks?\b|\(\s*\d{1,2}\s*marks?\s*\)", re.IGNORECASE)
+_PART_LINE = re.compile(r"^\(?(?:[a-h]|i{1,3}|iv|vi{0,3}|ix|x|\d)\s*[\)\.]\s", re.IGNORECASE)
+_PREFIX = re.compile(r"^[\s\.\-~,;:'`\"*|_•]*(?:Q\s?)?(\d{1,2})?\s*[\.\)/:\-]?\s*")
+_STARTS_NUMBERED = re.compile(r"^(?:Q\s?\d{1,2}|\d{1,2}\s*[\.\)/:]|\(\d{1,2}\))")
+
+
+def _is_data_line(line: str) -> bool:
+    letters = len(re.findall(r"[A-Za-z]", line))
+    return letters < 0.25 * len(line)
+
+
+def infer_numbers(lines: list[str]) -> list[str] | None:
+    """Put "Q<n>." in front of each question in a paper whose numbers OCR lost.
+
+    A question ends once its marks tag ("[5 Marks]") has appeared; the next line
+    that starts a sentence - not a part like "a)", not a data line like
+    "12, 15, 18", not a lowercase continuation - starts the next question.
+    Any digit left in front of that line ("2 A dataset ...") is used as the
+    number when it fits the sequence. Returns None when the paper doesn't look
+    like that (fewer than two marks tags).
+    """
+    if sum(1 for l in lines if _HAS_MARKS.search(l)) < 2:
+        return None
+    start = 0
+    for i, line in enumerate(lines[:20]):
+        # Header lines are short; a long line mentioning "campus" or
+        # "examination" is already a question.
+        if len(line) <= 70 and _HEADER_LINE.search(line) and not _HAS_MARKS.search(line):
+            start = i + 1
+
+    out = lines[:start]
+    expected, started, seen_marks = 1, False, False
+    for line in lines[start:]:
+        if line == END_MARK or _is_noise(line):
+            out.append(line)
+            continue
+        is_part = bool(_PART_LINE.match(line))
+        m = _PREFIX.match(line)
+        rest = line[m.end():]
+        stray = int(m.group(1)) if m.group(1) else None
+        begins_sentence = bool(rest[:1].isupper()) and not is_part and not _is_data_line(line)
+        if begins_sentence and (not started or seen_marks):
+            if stray is not None and expected <= stray <= expected + 3:
+                n = stray
+            else:
+                n = expected
+            out.append(f"Q{n}. {rest}")
+            expected, started = n + 1, True
+            seen_marks = bool(_HAS_MARKS.search(line))
+            continue
+        out.append(line)
+        if _HAS_MARKS.search(line):
+            seen_marks = True
+    return out

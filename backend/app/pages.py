@@ -155,7 +155,7 @@ def page_info(text: str) -> dict:
             parts.append(str(info["year"]))
         info["label"] = " ".join(parts)
 
-    nums = [int(re.match(r"\d+", q.number).group()) for q in split_questions(text) if re.match(r"\d+", q.number)]
+    nums = [int(re.match(r"\d+", q.number).group()) for q in split_questions(text, infer=False) if re.match(r"\d+", q.number)]
     info["first_q"] = _first_question(norm)
     info["last_q"] = max(nums) if nums else info["first_q"]
 
@@ -205,7 +205,7 @@ def group_pages(texts: list[str]) -> dict:
     def quality(i: int) -> tuple[int, int]:
         from .splitter import split_questions
 
-        return (len(split_questions(texts[i])), len(texts[i]))
+        return (len(split_questions(texts[i], infer=False)), len(texts[i]))
 
     kept: list[int] = []
     for i in sorted(range(len(texts)), key=quality, reverse=True):

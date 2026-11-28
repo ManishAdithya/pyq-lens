@@ -147,6 +147,7 @@ cd backend; .venv\Scripts\python -m pytest
 ## Limits to know about
 
 - Splitting papers into questions is heuristic. Every paper can be opened and corrected in the Papers tab, and the analysis updates immediately.
+- Numbering styles understood: `Q1.`, `1.`, `1)`, `(1)`, `1:`, `1/`, `1 Explain…`, parts `a)`/`(i)`. When printed numbers are unreadable (struck through, smudged), questions are found from the layout instead: a question ends at its `[N Marks]` tag and the next sentence starts the next one. Marks given once as `[2+1+2 Marks]` are shared out over the parts.
 - Patterns from fewer than 4 to 5 papers are weak. The app warns you when that's the case.
 - Handwritten papers OCR poorly. Printed or digital papers work best.
 - Past papers are a guide, not a guarantee. Cover the whole syllabus.
