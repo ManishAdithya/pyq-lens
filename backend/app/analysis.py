@@ -56,8 +56,14 @@ EXAM_WORDS = {
 }
 STOP_WORDS = list(ENGLISH_STOP_WORDS | EXAM_WORDS)
 
+_MACHINES = r"(dfa|nfa|pda|automat\w*|turing|machine|grammar|cfg|regular expressions?|circuit|counter|flip-?flops?|state diagram|transition diagram|parser|parsing table)"
 QUESTION_TYPES: list[tuple[str, re.Pattern]] = [
     ("Code", re.compile(r"\b(write\s+(a\s+)?(c|c\+\+|java|python|program|code|function|query|script)|program|pseudo\s*code|algorithm\s+to|sql)\b", re.I)),
+    # Theory of computation / digital logic / compilers style tasks.
+    ("Construct", re.compile(rf"\b(design|construct|build|draw|give|write)\b[^.]{{0,40}}\b{_MACHINES}", re.I)),
+    ("Convert", re.compile(r"\b(convert|transform)\b[^.]{0,60}\b(to|into)\b", re.I)),
+    ("Minimise", re.compile(r"\b(minimi[sz]e|minimi[sz]ation|simplify)\b", re.I)),
+    ("Proof", re.compile(r"\b(prove|show that|pumping lemma|is not regular|is undecidable)\b", re.I)),
     ("Numerical", re.compile(r"\b(calculate|compute|find|determine|evaluate|solve|how many|what is the value|numerical)\b|\d+\s*(ms|kb|mb|bytes|%|frames)", re.I)),
     ("Derivation", re.compile(r"\b(derive|prove|show that|deduce|obtain an expression)\b", re.I)),
     ("Comparison", re.compile(r"\b(compare|differentiate|distinguish|difference between|contrast|vs\.?|versus)\b", re.I)),
@@ -214,6 +220,7 @@ class Q:
     context: str
     marks: float | None
     section: str = ""
+    figures: list[int] = field(default_factory=list)
 
     @property
     def full(self) -> str:
@@ -498,7 +505,8 @@ def analyze(papers: list[P], questions: list[Q], syllabus: str) -> dict:
     result["marks_known"] = len(known)
     result["questions"] = [
         {"id": q.id, "paper_id": q.paper_id, "number": q.number, "text": q.text,
-         "marks": q.marks, "topic": topic_of[i], "type": types[i], "section": q.section}
+         "marks": q.marks, "topic": topic_of[i], "type": types[i], "section": q.section,
+         "figures": q.figures}
         for i, q in enumerate(questions)
     ]
     return result

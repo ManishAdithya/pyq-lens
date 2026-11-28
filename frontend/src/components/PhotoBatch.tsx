@@ -151,6 +151,8 @@ export default function PhotoBatch({
           texts: d.pages.map((i) => photos[i].read!.text),
           filenames: d.pages.map((i) => photos[i].file.name),
           ocr_used: d.pages.some((i) => photos[i].read?.ocr_used),
+          // Diagrams cut out of these photos; the server attaches each to its question.
+          figures: Object.fromEntries(d.pages.flatMap((i) => (photos[i].read?.figures ?? []).map((f) => [f.id, f.src]))),
         })
         const extra = paper.warnings?.length ? ` · ${paper.warnings.join(' ')}` : ''
         edit(d.key, { status: 'saved', message: `${paper.question_count} questions saved${extra}` })
@@ -316,7 +318,8 @@ function PhotoTile({
   onRight?: () => void
 }) {
   const info = photo.info
-  const firstLine = (photo.read?.text ?? '').split('\n').find((l) => l.trim().length > 12) ?? ''
+  const firstLine =
+    (photo.read?.text ?? '').split('\n').find((l) => l.trim().length > 12 && !l.startsWith('[[FIG')) ?? ''
   const qs =
     info?.first_q != null ? (info.last_q && info.last_q !== info.first_q ? `Q${info.first_q}–${info.last_q}` : `Q${info.first_q}`) : ''
   let note = ''
@@ -334,6 +337,11 @@ function PhotoTile({
         <div className="thumb-tags">
           {info?.is_header && <span className="badge every">First page</span>}
           {qs && <span className="chip">{qs}</span>}
+          {(photo.read?.figures?.length ?? 0) > 0 && (
+            <span className="chip" title="Diagrams cut out and kept with their questions">
+              {photo.read!.figures!.length} diagram{photo.read!.figures!.length === 1 ? '' : 's'}
+            </span>
+          )}
           {info?.guessed && !skipped && <span className="badge due">Check</span>}
           {note && <span className="badge fading">{note}</span>}
         </div>

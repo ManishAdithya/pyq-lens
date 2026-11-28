@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -16,7 +19,8 @@ from sqlalchemy.orm import Session
 
 from . import analysis
 from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, UPLOAD_KEY
-from .db import Paper, Question, SessionLocal, Subject, init_db
+from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
+from .figures import MARKER_RE as FIG_MARKER
 from .extract import ExtractError, extract_file, ocr_available, ocr_engine
 from .pages import drop_overlap_duplicates, group_pages, order_pages
 from .splitter import split_questions
@@ -101,6 +105,7 @@ def _question_dict(q: Question) -> dict:
     return {
         "id": q.id, "paper_id": q.paper_id, "position": q.position, "number": q.number,
         "text": q.text, "context": q.context, "marks": q.marks, "section": q.section,
+        "figures": [f.id for f in q.figures],
     }
 
 
@@ -186,6 +191,7 @@ async def upload_paper(
 
     filename, pages, ocr_used = "", 0, False
     vocab: set[str] | None = None
+    figures: dict[str, bytes] = {}
     if uploads:
         texts: list[str] = []
         for up in uploads:
@@ -205,6 +211,7 @@ async def upload_paper(
                     vocab = build_vocab(subject.syllabus, *(q.text for p in subject.papers for q in p.questions))
                 page_text = fix_spacing(page_text, vocab)
             texts.append(page_text)
+            figures.update({f.id: f.jpeg for f in extracted.figures})
             pages += extracted.pages
             ocr_used = ocr_used or extracted.ocr_used
             warnings += extracted.warnings
@@ -218,12 +225,13 @@ async def upload_paper(
     else:
         raise HTTPException(422, "Upload a file or paste the paper's text.")
 
-    return _create_paper(db, subject_id, year, label, raw, filename, pages, ocr_used, warnings)
+    return _create_paper(db, subject_id, year, label, raw, filename, pages, ocr_used, warnings, figures)
 
 
 def _create_paper(
     db: Session, subject_id: int, year: int, label: str, raw: str,
     filename: str, pages: int, ocr_used: bool, warnings: list[str],
+    figures: dict[str, bytes] | None = None,
 ) -> dict:
     parsed = split_questions(raw)
     parsed, dropped = drop_overlap_duplicates(parsed)
@@ -241,13 +249,43 @@ def _create_paper(
         subject_id=subject_id, year=year, label=label.strip() or str(year),
         filename=filename[:255], page_count=pages, ocr_used=ocr_used,
     )
-    paper.questions = [
-        Question(position=i, number=q.number, text=q.text, context=q.context, marks=q.marks, section=q.section)
-        for i, q in enumerate(parsed)
-    ]
+    figures = figures or {}
+    used: set[str] = set()
+    questions = []
+    for i, q in enumerate(parsed):
+        # Each [[FIG id]] marker becomes a stored image on the question it ended
+        # up in (a figure in a shared stem goes to the first part only).
+        ids = [f for f in FIG_MARKER.findall(f"{q.context} {q.text}") if f in figures and f not in used]
+        used.update(ids)
+        row = Question(
+            position=i, number=q.number, text=_strip_markers(q.text), context=_strip_markers(q.context),
+            marks=q.marks, section=q.section,
+        )
+        row.figures = [Figure(data=figures[f]) for f in ids]
+        questions.append(row)
+    paper.questions = questions
     db.add(paper)
     db.commit()
     return {**_paper_dict(paper, len(parsed)), "warnings": warnings}
+
+
+def _strip_markers(text: str) -> str:
+    return re.sub(r"\s{2,}", " ", FIG_MARKER.sub(" ", text or "")).strip()
+
+
+def _decode_figures(items: dict[str, str]) -> dict[str, bytes]:
+    out = {}
+    for fid, src in items.items():
+        if not re.fullmatch(r"[0-9a-f]{12}", fid) or not isinstance(src, str):
+            continue
+        b64 = src.split(",", 1)[1] if src.startswith("data:") else src
+        try:
+            data = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError):
+            continue
+        if data[:3] == b"\xff\xd8\xff" and len(data) <= 600_000:  # JPEG only, as made by /read
+            out[fid] = data
+    return out
 
 
 # ------------------------------------------------- batch: photos of several papers
@@ -268,6 +306,8 @@ class PagesIn(BaseModel):
     texts: list[str] = Field(min_length=1, max_length=MAX_PAGES)
     filenames: list[str] = Field(default_factory=list, max_length=MAX_PAGES)
     ocr_used: bool = False
+    # id -> data URL of the figures /read returned for these pages
+    figures: dict[str, str] = Field(default_factory=dict, max_length=MAX_PAGES * 6)
 
 
 @app.post("/api/subjects/{subject_id}/read", dependencies=[Depends(require_key)])
@@ -285,7 +325,13 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
     if extracted.ocr_used:
         vocab = build_vocab(subject.syllabus, *(q.text for p in subject.papers for q in p.questions))
         text = fix_spacing(text, vocab)
-    return {"text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings}
+    return {
+        "text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings,
+        "figures": [
+            {"id": f.id, "src": "data:image/jpeg;base64," + base64.b64encode(f.jpeg).decode()}
+            for f in extracted.figures
+        ],
+    }
 
 
 @app.post("/api/group")
@@ -301,8 +347,15 @@ def create_from_pages(subject_id: int, body: PagesIn, db: Session = Depends(get_
     names = [n for n in body.filenames if n]
     filename = names[0] if len(names) == 1 else (f"{names[0]} (+{len(names) - 1} more)" if names else "")
     return _create_paper(
-        db, subject_id, body.year, body.label, "\n".join(body.texts), filename, len(body.texts), body.ocr_used, []
+        db, subject_id, body.year, body.label, "\n".join(body.texts), filename, len(body.texts), body.ocr_used, [],
+        _decode_figures(body.figures),
     )
+
+
+@app.get("/api/figures/{figure_id}")
+def get_figure(figure_id: int, db: Session = Depends(get_db)) -> Response:
+    fig = _get(db, Figure, figure_id)
+    return Response(fig.data, media_type=fig.mime, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.patch("/api/papers/{paper_id}", dependencies=[Depends(require_key)])
@@ -360,7 +413,7 @@ def subject_analysis(subject_id: int, db: Session = Depends(get_db)) -> dict:
     s = _get(db, Subject, subject_id)
     papers = [analysis.P(p.id, p.year, p.label) for p in s.papers]
     questions = [
-        analysis.Q(q.id, q.paper_id, q.number, q.text, q.context, q.marks, q.section)
+        analysis.Q(q.id, q.paper_id, q.number, q.text, q.context, q.marks, q.section, [f.id for f in q.figures])
         for p in s.papers for q in p.questions
     ]
     result = analysis.analyze(papers, questions, s.syllabus)

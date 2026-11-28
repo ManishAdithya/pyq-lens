@@ -85,6 +85,13 @@ export const api = {
   groupPages: (texts: string[]) => request<BatchGrouping>('POST', '/group', { texts }),
   paperFromPages: (
     subjectId: number,
-    body: { year: number; label: string; texts: string[]; filenames: string[]; ocr_used: boolean },
+    body: {
+      year: number
+      label: string
+      texts: string[]
+      filenames: string[]
+      ocr_used: boolean
+      figures: Record<string, string>
+    },
   ) => request<Paper>('POST', `/subjects/${subjectId}/papers/from-pages`, body),
 }

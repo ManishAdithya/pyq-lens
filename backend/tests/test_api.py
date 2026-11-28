@@ -144,3 +144,34 @@ def test_batch_read_group_and_save(client):
         assert r.status_code == 201, r.text
     papers = client.get(f"/api/subjects/{sid}/papers").json()
     assert sorted(p["question_count"] for p in papers) == [1, 3]
+
+
+def test_figures_are_saved_with_their_question(client):
+    import base64
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("L", (40, 20), 200).save(buf, "JPEG")
+    src = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    fid = "0123456789ab"
+    sid = client.post("/api/subjects", json={"name": "Figures"}).json()["id"]
+    text = (
+        "Q1. Explain the purpose of a dead state in a DFA. [5 Marks]\n"
+        "Q2. A DFA with eight states is given below. Minimize it. [10 marks]\n"
+        f"[[FIG {fid}]]\n"
+        "Q3. State the pumping lemma for regular languages. [3 Marks]"
+    )
+    r = client.post(
+        f"/api/subjects/{sid}/papers/from-pages",
+        json={"year": 2025, "label": "Test", "texts": [text], "figures": {fid: src, "ffffffffffff": "junk"}},
+    )
+    assert r.status_code == 201, r.text
+    qs = client.get(f"/api/papers/{r.json()['id']}/questions").json()
+    assert [len(q["figures"]) for q in qs] == [0, 1, 0]
+    assert "FIG" not in qs[1]["text"] and qs[1]["marks"] == 10
+    img = client.get(f"/api/figures/{qs[1]['figures'][0]}")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+    a = client.get(f"/api/subjects/{sid}/analysis").json()
+    assert [len(q["figures"]) for q in a["questions"]] == [0, 1, 0]

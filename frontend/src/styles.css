@@ -1798,3 +1798,29 @@ tr.detail td {
   opacity: 0.3;
   cursor: default;
 }
+
+/* ---------------------------------------------------------------- diagrams */
+.q-figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.q-figs a {
+  display: block;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.q-figs a:hover {
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.2);
+}
+.q-figs img {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 220px;
+  object-fit: contain;
+}

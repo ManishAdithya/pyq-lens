@@ -40,6 +40,8 @@ class ExtractResult:
     pages: int = 0
     ocr_used: bool = False
     warnings: list[str] = field(default_factory=list)
+    # Diagrams cut out of photos; the text holds a [[FIG id]] marker for each.
+    figures: list = field(default_factory=list)
 
 
 class ExtractError(ValueError):
@@ -112,7 +114,7 @@ def ocr_available() -> bool:
 
 
 def _lines_from_boxes(items: list[tuple]) -> str:
-    return "\n".join(text for text, _ in _build_lines(items))
+    return "\n".join(line[0] for line in _build_lines(items))
 
 
 def _build_lines(items: list[tuple]) -> list[tuple[str, float]]:
@@ -177,7 +179,17 @@ def _build_lines(items: list[tuple]) -> list[tuple[str, float]]:
     left_x = min(p["left"] for p in pieces)
     lines.sort(key=lambda line: line[0]["lc"] - slope * (line[0]["left"] - left_x))
     return [
-        (" ".join(p["text"] for p in line), sum(p["score"] for p in line) / len(line))
+        (
+            " ".join(p["text"] for p in line),
+            sum(p["score"] for p in line) / len(line),
+            {
+                "top": min(p["lc"] - p["h"] / 2 for p in line),
+                "bottom": max(p["rc"] + p["h"] / 2 for p in line),
+                "left": min(p["left"] for p in line),
+                "right": max(p["right"] for p in line),
+                "h": max(p["h"] for p in line),
+            },
+        )
         for line in lines
     ]
 
@@ -190,14 +202,14 @@ def _line_sim(a: str, b: str) -> float:
     return len(sa & sb) / len(sa | sb) if sa and sb else float(ka == kb)
 
 
-def _merge_passes(a: list[tuple[str, float]], b: list[tuple[str, float]]) -> list[tuple[str, float]]:
+def _merge_passes(a: list[tuple], b: list[tuple]) -> list[tuple]:
     """Merge two OCR readings of the same photo, line by line.
 
     Lines both passes read are matched up and the more confident reading wins;
     a line only one pass caught (often the top or bottom line, at the photo's
     edge) is kept in its place.
     """
-    out: list[tuple[str, float]] = []
+    out: list[tuple] = []
     i = j = 0
     while i < len(a) and j < len(b):
         if _line_sim(a[i][0], b[j][0]) >= 0.45:
@@ -217,7 +229,16 @@ def _merge_passes(a: list[tuple[str, float]], b: list[tuple[str, float]]) -> lis
     return out
 
 
-def _ocr_rapid(image) -> list[tuple[str, float]]:
+def _ocr_rapid(image) -> list[tuple]:
+    lines = _ocr_rapid_lines(image)
+    for line in lines:
+        line[2]["img"] = image
+        line[2]["scale"] = image.info.get("pyq_scale", 1.0)
+        line[2]["pad"] = image.info.get("pyq_pad", 0)
+    return lines
+
+
+def _ocr_rapid_lines(image) -> list[tuple]:
     import numpy as np
 
     engine = _rapid()
@@ -255,9 +276,11 @@ def _prepare(image, target_side: int | None = None, pad: int | None = None):
     from PIL import Image, ImageOps
 
     image = ImageOps.exif_transpose(image)  # phone photos carry their rotation in EXIF
+    original_width = image.width
     if max(image.size) > _MAX_SIDE:
+        image = image.copy()
         image.thumbnail((_MAX_SIDE, _MAX_SIDE))
-    elif max(image.size) < (target_side or _MIN_SIDE):
+    if max(image.size) < (target_side or _MIN_SIDE):
         # WhatsApp shrinks photos to ~700-1600px; the small print in them reads
         # noticeably better (fewer dropped letters) after enlarging.
         scale = min(3.0, (target_side or _MIN_SIDE) / max(image.size))
@@ -268,9 +291,12 @@ def _prepare(image, target_side: int | None = None, pad: int | None = None):
     # A white margin: text detection can miss lines that touch the photo's edge.
     if pad is None:
         pad = max(24, min(image.size) // 25)
+    scale = image.width / original_width
     if pad:
         image = ImageOps.expand(image, border=pad, fill=255)
-    return image.convert("RGB")
+    out = image.convert("RGB")
+    out.info["pyq_scale"], out.info["pyq_pad"] = scale, pad or 0
+    return out
 
 
 def _upright(image):
@@ -318,6 +344,12 @@ def _upright(image):
 
 
 def _ocr_image(image) -> str:
+    return _ocr_image_with_figures(image)[0]
+
+
+def _ocr_image_with_figures(image) -> tuple[str, list]:
+    from .figures import extract_figures
+
     engine = ocr_engine()
     if not engine:
         raise ExtractError(NO_OCR_MESSAGE)
@@ -325,20 +357,24 @@ def _ocr_image(image) -> str:
         from PIL import ImageOps
 
         image = _upright(ImageOps.exif_transpose(image))
+    figures: list = []
     if engine == "tesseract":
         text = _ocr_tesseract(_prepare(image))
-    elif max(image.size) < _MIN_SIDE:
-        # Small (e.g. WhatsApp) photos: which lines near the edges get detected
-        # flips with tiny changes in size and margin, so read twice with
-        # different preparations and merge. Costs ~2 s more per photo.
-        first = _ocr_rapid(_prepare(image, target_side=_MIN_SIDE, pad=0))
-        second = _ocr_rapid(_prepare(image, target_side=int(_MIN_SIDE * 0.9), pad=60))
-        text = "\n".join(t for t, _ in _merge_passes(first, second))
     else:
-        text = "\n".join(t for t, _ in _ocr_rapid(_prepare(image)))
+        if max(image.size) < _MIN_SIDE:
+            # Small (e.g. WhatsApp) photos: which lines near the edges get detected
+            # flips with tiny changes in size and margin, so read twice with
+            # different preparations and merge. Costs ~2 s more per photo.
+            first = _ocr_rapid(_prepare(image, target_side=_MIN_SIDE, pad=0))
+            second = _ocr_rapid(_prepare(image, target_side=int(_MIN_SIDE * 0.9), pad=60))
+            lines = _merge_passes(first, second)
+        else:
+            lines = _ocr_rapid(_prepare(image))
+        texts, figures = extract_figures(lines, image)
+        text = "\n".join(texts)
     # RapidOCR's default model also reads Chinese and returns full-width
     # punctuation ("？", "（", "，"); NFKC maps those to plain ASCII.
-    return unicodedata.normalize("NFKC", text)
+    return unicodedata.normalize("NFKC", text), figures
 
 
 def _ocr_page(page: "fitz.Page") -> str:
@@ -394,9 +430,9 @@ def extract_image(data: bytes) -> ExtractResult:
         image.load()
     except Exception as exc:
         raise ExtractError("This file could not be opened as an image.") from exc
-    text = _ocr_image(image)
+    text, figures = _ocr_image_with_figures(image)
     warnings = [] if text.strip() else ["No text could be read from this photo. Try a sharper, well-lit photo."]
-    return ExtractResult(text=text, pages=1, ocr_used=True, warnings=warnings)
+    return ExtractResult(text=text, pages=1, ocr_used=True, warnings=warnings, figures=figures)
 
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp")

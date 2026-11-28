@@ -28,6 +28,7 @@ export interface Question {
   context: string
   marks: number | null
   section: string
+  figures?: number[]
 }
 
 export type Trend = 'rising' | 'fading' | 'steady'
@@ -60,6 +61,7 @@ export interface AnalysisQuestion {
   topic: string
   type: string
   section: string
+  figures?: number[]
 }
 
 export interface RepeatGroup {
@@ -93,6 +95,7 @@ export interface PageRead {
   pages: number
   ocr_used: boolean
   warnings: string[]
+  figures?: { id: string; src: string }[]
 }
 
 export interface PageInfo {

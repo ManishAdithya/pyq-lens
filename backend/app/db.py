@@ -12,6 +12,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     create_engine,
@@ -82,6 +83,22 @@ class Question(Base):
     section: Mapped[str] = mapped_column(String(60), default="")
 
     paper: Mapped[Paper] = relationship(back_populates="questions")
+    figures: Mapped[list["Figure"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="Figure.id"
+    )
+
+
+class Figure(Base):
+    """A diagram / table cut out of a photographed paper (JPEG, ~10-40 KB)."""
+
+    __tablename__ = "figures"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    mime: Mapped[str] = mapped_column(String(40), default="image/jpeg")
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+
+    question: Mapped[Question] = relationship(back_populates="figures")
 
 
 def init_db() -> None:

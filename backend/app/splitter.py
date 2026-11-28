@@ -81,6 +81,9 @@ _NOISE = [
         r"^(note|instructions?)\s*[:\-]",
         r"^(answer|attempt)\s+(any|all)\b.*",
         r"^all\s+questions\s+carry\b.*",
+        # Bloom-level legend printed under marks summary tables.
+        r"^\W*B\w?L\W*1\W*-?\s*remember\b.*",
+        r".*\bremember\b.*\bunderstand\b.*\bapply\b.*",
         r"^[-=*_\s]*end\s*of\s*(?:the\s*)?(?:question\s*)?paper\b.*",
         r"^[\*\-_=#~\s]{3,}$",
         r"^(question\s*paper\s*code|q\.?\s*p\.?\s*code|subject\s*code|course\s*code)\b.*",
@@ -123,6 +126,7 @@ _TRANSLATE = str.maketrans(
 
 
 END_MARK = "<<END OF PAPER>>"
+_FIG_MARKER = re.compile(r"\[\[FIG ([0-9a-f]{12})\]\]")
 
 # "--End of Question Paper--", tolerant of OCR damage ("--Endof Ouestion P a per--").
 _END_OF_PAPER = re.compile(
@@ -186,6 +190,9 @@ def normalize_text(text: str) -> str:
     """Repairs that make OCR output parse like a digital paper."""
     text = _fix_question_numbers(text)
     text = _END_OF_PAPER.sub(f"\n{END_MARK}\n", text)
+    # Automata notation OCR loses: "e-moves" / "€-NFA" are epsilon.
+    text = re.sub(r"(?<![A-Za-z])[e€](?=-(?:moves?|transitions?|closure|NFA|nfa|productions?)\b)", "ε", text)
+    text = text.replace("€", "ε")
     # "{2}", "[12}", "{5 Marks]": OCR mixes up bracket shapes around marks.
     text = re.sub(r"[\{\[]\s*(\d{1,2}(?:\s*marks?)?)\s*[\}\]]", r"[\1]", text, flags=re.IGNORECASE)
     text = _BAD_TAG.sub(lambda m: f"[{m.group(1)}]", text)
@@ -296,17 +303,25 @@ class _Parser:
     # -- emitting
 
     def _emit(self, number: str, lines: list[str], context: str, pending_marks: float | None) -> None:
-        text, marks = extract_marks(" ".join(lines))
+        # Figure markers ride along at the end, out of the way of marks parsing.
+        joined = " ".join(lines)
+        figs = _FIG_MARKER.findall(joined)
+        text, marks = extract_marks(_FIG_MARKER.sub(" ", joined))
+        if figs:
+            text = (text + " " + " ".join(f"[[FIG {f}]]" for f in figs)).strip()
         if marks is None:
             marks = pending_marks
-        if len(re.sub(r"[^A-Za-z]", "", text)) < 8:
+        if len(re.sub(r"[^A-Za-z]", "", _FIG_MARKER.sub("", text))) < 8:
             return
         terms = re.findall(r"\[\s*(\d{1,2}(?:\.\d)?(?:\s*\+\s*\d{1,2}(?:\.\d)?)+)\s*marks?", " ".join(lines), re.I)
         self.terms[len(self.out)] = [float(x) for x in re.findall(r"\d+(?:\.\d)?", terms[-1])] if terms else []
         self.out.append(ParsedQuestion(number, text, context, marks, self.section))
 
     def _stem_text(self) -> str:
-        return extract_marks(" ".join(self.stem))[0]
+        joined = " ".join(self.stem)
+        figs = _FIG_MARKER.findall(joined)
+        text = extract_marks(_FIG_MARKER.sub(" ", joined))[0]
+        return (text + " " + " ".join(f"[[FIG {f}]]" for f in figs)).strip() if figs else text
 
     def _flush_sub(self) -> None:
         if self.sub_label is not None:

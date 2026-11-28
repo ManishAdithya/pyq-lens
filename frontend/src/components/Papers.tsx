@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { Paper, Question } from '../types'
 import PhotoBatch from './PhotoBatch'
+import { Figures } from './common'
 
 interface Pending {
   file: File
@@ -433,6 +434,7 @@ function QuestionEditor({ paperId, onChange }: { paperId: number; onChange: () =
               <span className="q-text">
                 {q.context && <span className="muted small block">{q.context}</span>}
                 {q.text}
+                <Figures ids={q.figures} />
               </span>
               <span className="q-meta">
                 {q.marks != null ? <span className="muted small">{q.marks} marks</span> : <span className="muted small">no marks</span>}

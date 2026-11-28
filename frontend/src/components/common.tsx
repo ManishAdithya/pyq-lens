@@ -79,12 +79,28 @@ export function Donut({ parts, size = 132 }: { parts: { label: string; value: nu
   )
 }
 
+export function Figures({ ids }: { ids?: number[] }) {
+  if (!ids?.length) return null
+  return (
+    <span className="q-figs">
+      {ids.map((id) => (
+        <a key={id} href={`/api/figures/${id}`} target="_blank" rel="noreferrer" title="Open diagram full size">
+          <img src={`/api/figures/${id}`} alt="Diagram from the question paper" loading="lazy" />
+        </a>
+      ))}
+    </span>
+  )
+}
+
 export function QuestionItem({ q, analysis, showTopic = false }: { q: AnalysisQuestion; analysis: Analysis; showTopic?: boolean }) {
   return (
     <li className="q-item">
       <span className="chip">{paperLabel(analysis, q.paper_id)}</span>
       <span className="q-num">Q{q.number}</span>
-      <span className="q-text">{q.text}</span>
+      <span className="q-text">
+        {q.text}
+        <Figures ids={q.figures} />
+      </span>
       <span className="q-meta">
         {q.marks != null && <span className="q-marks">{q.marks}m</span>}
         <span className="type-tag">{q.type}</span>
