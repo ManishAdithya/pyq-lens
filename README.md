@@ -111,7 +111,15 @@ For local development against a linked Neon branch, run `neon deploy` from the r
    - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` come from `.env.local` after `neon deploy`.
 5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account and access their own subjects, papers, and analysis. The first visit after the service sleeps can take about a minute.
 
-The Free deployment uses Tesseract to keep OCR lighter on Render's 512 MB instance. It reads text from scans and photos. RapidOCR offers better accuracy on difficult phone photos and supports cropping diagrams from them in the local Docker build. Large scans can take longer on the free instance.
+The Free deployment uses RapidOCR, the same engine as local runs, so photos are turned upright, diagrams are kept, and spacing is read correctly. Render Free has 512 MB of memory and 0.1 CPU, so `render.yaml` sets three limits:
+
+| Setting | Value | Why |
+|---|---|---|
+| `PYQ_OCR_DET_SIDE` | `1024` | Text detection on a large photo is what spikes memory. At 1024 px the peak is about 460 MB instead of about 640 MB, with the same questions found. |
+| `PYQ_OCR_REC_BATCH` | `2` | Recognises fewer lines at once, which uses less memory. |
+| `PYQ_OCR_PASSES` | `1` | Reads each photo once instead of twice. The second pass only helps with lines at a photo's edge and doubles the time on a slow CPU. |
+
+The server also reads one photo at a time, so two uploads at once can't exceed the memory limit. Expect roughly 30–60 seconds per photo on Render Free. Digital PDFs need no OCR and are almost instant. For faster OCR, any host with 1 GB+ of RAM and a full CPU can drop these limits.
 
 ## Writing a good syllabus
 
@@ -136,6 +144,9 @@ See [.env.example](.env.example). All settings are optional.
 | `MAX_UPLOAD_MB` | 15 | Upload size limit |
 | `TESSERACT_CMD` | auto | Path to `tesseract` if it isn't on PATH |
 | `PYQ_OCR` | auto | Force an OCR engine: `rapidocr` or `tesseract` |
+| `PYQ_OCR_DET_SIDE` | `0` (no cap) | Longest side for text detection; `1024` keeps peak memory near 460 MB |
+| `PYQ_OCR_REC_BATCH` | RapidOCR default (6) | Lines recognised per batch; smaller uses less memory |
+| `PYQ_OCR_PASSES` | `2` | `1` reads each photo once (faster on slow CPUs) |
 | `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |
 | `PYQ_EMBEDDINGS` | `tfidf` | `sbert` for better matching (`pip install -r backend/requirements-ml.txt`, ~1 GB) |
 | `CORS_ORIGINS` | none | Only if the frontend is hosted on another domain |

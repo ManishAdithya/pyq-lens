@@ -56,6 +56,18 @@ MAX_PAGES = int(os.getenv("MAX_PAGES", "30"))
 # Optional path to the tesseract binary (Windows installs often aren't on PATH).
 TESSERACT_CMD = os.getenv("TESSERACT_CMD", "").strip()
 
+# Memory controls for small servers (Render Free has 512 MB). Text detection on
+# a large photo is what spikes memory; capping the size it runs at keeps the
+# peak down while recognition still reads the full-resolution crops.
+#   PYQ_OCR_DET_SIDE  longest side for text detection, e.g. 1024 (0 = no cap)
+#   PYQ_OCR_REC_BATCH lines recognised per batch (smaller = less memory)
+OCR_DET_SIDE = int(os.getenv("PYQ_OCR_DET_SIDE", "0") or 0)
+OCR_REC_BATCH = int(os.getenv("PYQ_OCR_REC_BATCH", "0") or 0)
+# Small photos are read twice (different size and margin) and merged, which
+# catches lines at the photo's edge. On a slow CPU (Render Free: 0.1 CPU) set
+# PYQ_OCR_PASSES=1 to halve the time per photo.
+OCR_PASSES = 1 if os.getenv("PYQ_OCR_PASSES", "2").strip() == "1" else 2
+
 # "tfidf" (default, lightweight) or "sbert" (needs requirements-ml.txt).
 EMBEDDINGS = os.getenv("PYQ_EMBEDDINGS", "tfidf").strip().lower()
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createAuthClient } from '@neon/auth'
 import { BetterAuthReactAdapter } from '@neon/auth/react/adapters'
 import { api, setTokenProvider } from './api'
@@ -14,6 +14,61 @@ function createClient(url: string) {
 
 type AuthClient = ReturnType<typeof createClient>
 
+const FEATURES = [
+  { title: 'Photos or PDFs', text: 'Drop a pile of WhatsApp photos. They are read, turned upright and sorted into papers for you.' },
+  { title: 'Patterns that matter', text: 'Top topics by marks, rising and fading topics, and questions repeated word for word.' },
+  { title: 'Diagrams kept', text: 'State diagrams, circuits and tables stay with their questions.' },
+]
+
+/** Full-screen layout shared by the sign-in form and the loading states. */
+function AuthLayout({ children }: { children: ReactNode }) {
+  return (
+    <main className="auth-shell">
+      <section className="auth-aside" aria-hidden="false">
+        <div className="auth-glow" aria-hidden="true" />
+        <div className="brand auth-brand">
+          <Logo size={30} />
+          <span>PYQ Lens</span>
+        </div>
+        <div className="auth-pitch">
+          <span className="kicker">Previous year question analysis</span>
+          <h2>
+            Predict what your exam <span className="grad-text">might ask.</span>
+          </h2>
+          <ul className="auth-features">
+            {FEATURES.map((f) => (
+              <li key={f.title}>
+                <span className="auth-check" aria-hidden="true">
+                  ✓
+                </span>
+                <div>
+                  <strong>{f.title}</strong>
+                  <span>{f.text}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="auth-note">
+          Patterns from past papers are a guide, not a guarantee. Prepare the whole syllabus first.
+        </p>
+      </section>
+      <section className="auth-main">{children}</section>
+    </main>
+  )
+}
+
+function Waiting({ text }: { text: string }) {
+  return (
+    <AuthLayout>
+      <div className="auth-card auth-waiting" role="status">
+        <span className="spinner" aria-hidden="true" />
+        <p>{text}</p>
+      </div>
+    </AuthLayout>
+  )
+}
+
 function Account({ client }: { client: AuthClient }) {
   const { data, isPending, error: sessionError } = client.useSession()
   const user = data?.user
@@ -22,12 +77,21 @@ function Account({ client }: { client: AuthClient }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
 
   useEffect(() => {
     if (isPending) return
     if (previousUser.current && previousUser.current !== user?.id) closeAllBatches()
     previousUser.current = user?.id
   }, [isPending, user?.id])
+
+  function switchMode(next: boolean) {
+    if (pending || next === creating) return
+    setCreating(next)
+    setError('')
+    setMessage('')
+    setShowPassword(false)
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -44,7 +108,7 @@ function Account({ client }: { client: AuthClient }) {
       if (result.error) throw new Error(result.error.message || 'Account request failed.')
       if (creating && !(await client.getSession()).data?.user) {
         setCreating(false)
-        setMessage('Check your email for verification instructions, then sign in.')
+        setMessage('Account created. Check your email for the verification link, then sign in.')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Account request failed.')
@@ -69,30 +133,107 @@ function Account({ client }: { client: AuthClient }) {
   }
 
   if (user) {
-    return <App key={user.id} account={{ name: user.name, signOut, pending, error }} />
+    return <App key={user.id} account={{ name: user.name, email: user.email, signOut, pending, error }} />
   }
-  if (isPending) return <main className="auth-shell" role="status">Checking your session…</main>
+  if (isPending) return <Waiting text="Checking your session…" />
+
   return (
-    <main className="auth-shell">
-      <div className="auth-panel">
-        <div className="brand"><Logo size={27} /><span>PYQ Lens</span></div>
-        <h1>{creating ? 'Create your account' : 'Sign in'}</h1>
-        <p className="muted">Upload past papers and see your analysis in your private workspace.</p>
-        {(error || sessionError) && <p className="alert error" role="alert">{error || 'Could not check your session.'}</p>}
-        {message && <p role="status">{message}</p>}
+    <AuthLayout>
+      <div className="auth-card">
+        <div className="brand auth-brand-mobile">
+          <Logo size={26} />
+          <span>PYQ Lens</span>
+        </div>
+        <div className="auth-tabs" role="tablist" aria-label="Account">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!creating}
+            className={!creating ? 'on' : ''}
+            onClick={() => switchMode(false)}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={creating}
+            className={creating ? 'on' : ''}
+            onClick={() => switchMode(true)}
+          >
+            Create account
+          </button>
+        </div>
+
+        <div className="auth-heading">
+          <h1>{creating ? 'Create your workspace' : 'Welcome back'}</h1>
+          <p>
+            {creating
+              ? 'A private place for your subjects, papers and analysis. Only you can see them.'
+              : 'Sign in to open your subjects, papers and analysis.'}
+          </p>
+        </div>
+
+        {(error || sessionError) && (
+          <div className="alert error" role="alert">
+            {error || 'Could not check your session. Refresh to try again.'}
+          </div>
+        )}
+        {message && (
+          <div className="alert success" role="status">
+            {message}
+          </div>
+        )}
+
         <form className="auth-form" onSubmit={(event) => void submit(event)}>
-          {creating && <label>Name<input name="name" autoComplete="name" maxLength={100} required /></label>}
-          <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-          <label>Password<input key={String(creating)} name="password" type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={8} required /></label>
-          <button className="btn primary" disabled={pending}>{pending ? 'Please wait…' : creating ? 'Create account' : 'Sign in'}</button>
+          {creating && (
+            <label className="field">
+              <span>Name</span>
+              <input name="name" autoComplete="name" maxLength={100} placeholder="Your name" required />
+            </label>
+          )}
+          <label className="field">
+            <span>Email</span>
+            <input name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <span className="password-wrap">
+              <input
+                key={String(creating)}
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={creating ? 'new-password' : 'current-password'}
+                minLength={8}
+                placeholder={creating ? 'At least 8 characters' : 'Your password'}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((x) => !x)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </span>
+            {creating && <em className="field-hint">Use 8 or more characters.</em>}
+          </label>
+          <button className="btn primary lg auth-submit" disabled={pending}>
+            {pending && <span className="spinner small" aria-hidden="true" />}
+            {pending ? 'Please wait…' : creating ? 'Create account' : 'Sign in'}
+          </button>
         </form>
-        <button type="button" className="btn" disabled={pending} onClick={() => {
-          setCreating(!creating)
-          setError('')
-          setMessage('')
-        }}>{creating ? 'I already have an account' : 'Create an account'}</button>
+
+        <p className="auth-switch">
+          {creating ? 'Already have an account?' : 'New to PYQ Lens?'}{' '}
+          <button type="button" className="link" disabled={pending} onClick={() => switchMode(!creating)}>
+            {creating ? 'Sign in' : 'Create an account'}
+          </button>
+        </p>
       </div>
-    </main>
+    </AuthLayout>
   )
 }
 
@@ -101,15 +242,33 @@ export default function AuthGate() {
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    void api.health().then(({ auth_url }) => {
-      if (active) {
-        const authClient = auth_url ? createClient(auth_url) : null
-        setClient(() => authClient)
-      }
-    }).catch(() => { if (active) setError('Could not reach PYQ Lens. Refresh to try again.') })
-    return () => { active = false }
+    void api
+      .health()
+      .then(({ auth_url }) => {
+        if (active) {
+          const authClient = auth_url ? createClient(auth_url) : null
+          setClient(() => authClient)
+        }
+      })
+      .catch(() => {
+        if (active) setError('Could not reach PYQ Lens. The server may be waking up; refresh in a minute.')
+      })
+    return () => {
+      active = false
+    }
   }, [])
-  if (error) return <main className="auth-shell" role="alert">{error}</main>
-  if (client === undefined) return <main className="auth-shell" role="status">Connecting to PYQ Lens…</main>
+  if (error) {
+    return (
+      <AuthLayout>
+        <div className="auth-card auth-waiting" role="alert">
+          <p>{error}</p>
+          <button className="btn" type="button" onClick={() => window.location.reload()}>
+            Refresh
+          </button>
+        </div>
+      </AuthLayout>
+    )
+  }
+  if (client === undefined) return <Waiting text="Connecting to PYQ Lens… (a sleeping server can take up to a minute)" />
   return client === null ? <App /> : <Account client={client} />
 }

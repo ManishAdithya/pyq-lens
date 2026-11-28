@@ -36,7 +36,13 @@ export function navigate(path: string) {
   window.location.hash = path
 }
 
-type AccountControls = { name: string; signOut: () => Promise<void>; pending: boolean; error: string }
+export type AccountControls = {
+  name: string
+  email?: string
+  signOut: () => Promise<void>
+  pending: boolean
+  error: string
+}
 
 export default function App({ account }: { account?: AccountControls }) {
   const [route, setRoute] = useState(parseHash)
@@ -92,18 +98,27 @@ export default function App({ account }: { account?: AccountControls }) {
         </button>
       </header>
 
-      <Sidebar subjects={subjects} activeId={route.subjectId} section={route.section} />
+      <Sidebar
+        subjects={subjects}
+        activeId={route.subjectId}
+        section={route.section}
+        account={
+          account && {
+            ...account,
+            // Unsaved photos only live in this tab: confirm before signing out.
+            signOut: async () => {
+              if (!unsaved || window.confirm('Sign out and discard your unsaved photo batches?')) await account.signOut()
+            },
+          }
+        }
+      />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
 
       <main className="main">
         <div className="main-inner">
-          {account && (
-            <div className="account-bar">
-              <span className="muted truncate">{account.name}</span>
-              <button className="btn" type="button" disabled={account.pending} onClick={() => {
-                if (!unsaved || window.confirm('Sign out and discard your unsaved photo batches?')) void account.signOut()
-              }}>Sign out</button>
-              {account.error && <span className="alert error" role="alert">{account.error}</span>}
+          {account?.error && (
+            <div className="alert error" role="alert">
+              {account.error}
             </div>
           )}
           {error && <div className="alert error">{error}</div>}

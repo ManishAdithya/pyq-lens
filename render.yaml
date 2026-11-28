@@ -11,8 +11,22 @@ services:
         sync: false
       - key: NEON_AUTH_JWKS_URL
         sync: false
+      # RapidOCR is what reads phone photos well (and turns sideways pages
+      # upright, keeps diagrams). With the limits below it peaks around
+      # 460 MB, inside Render Free's 512 MB. Render passes this to the
+      # Docker build as a build argument.
       - key: INSTALL_RAPIDOCR
-        value: "false"
+        value: "true"
+      # Run text detection at most 1024 px wide: the memory spike comes from
+      # detecting text on a large photo; recognition still reads full detail.
+      - key: PYQ_OCR_DET_SIDE
+        value: "1024"
+      - key: PYQ_OCR_REC_BATCH
+        value: "2"
+      # One OCR pass per photo: Render Free has 0.1 CPU, and the second pass
+      # (which only helps with lines at the photo's edge) doubles the time.
+      - key: PYQ_OCR_PASSES
+        value: "1"
       - key: OMP_NUM_THREADS
         value: "1"
       - key: OMP_THREAD_LIMIT

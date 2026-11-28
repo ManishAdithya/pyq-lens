@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import fitz  # PyMuPDF
 
-from .config import TESSERACT_CMD
+from .config import OCR_DET_SIDE, OCR_PASSES, OCR_REC_BATCH, TESSERACT_CMD
 
 # A page with fewer real characters than this is treated as a scan.
 _MIN_TEXT_CHARS = 40
@@ -73,7 +73,17 @@ def _rapid():
         try:
             from rapidocr import RapidOCR  # type: ignore
 
-            _rapid_engine, _rapid_kind = RapidOCR(), "v2"
+            params: dict = {
+                # One thread each: predictable memory, and Render Free has a
+                # fraction of one CPU anyway.
+                "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            }
+            if OCR_DET_SIDE:
+                params.update({"Det.limit_type": "max", "Det.limit_side_len": OCR_DET_SIDE})
+            if OCR_REC_BATCH:
+                params.update({"Rec.rec_batch_num": OCR_REC_BATCH, "Cls.cls_batch_num": OCR_REC_BATCH})
+            _rapid_engine, _rapid_kind = RapidOCR(params=params), "v2"
         except Exception:
             try:
                 from rapidocr_onnxruntime import RapidOCR  # type: ignore
@@ -347,7 +357,34 @@ def _ocr_image(image) -> str:
     return _ocr_image_with_figures(image)[0]
 
 
+# Only one photo is OCR'd at a time. Each read briefly needs a few hundred MB;
+# two at once could push a 512 MB server over its limit. A second upload just
+# waits a few seconds.
+_ocr_gate = threading.Lock()
+
+
+def _release_memory() -> None:
+    """Hand freed memory back to the OS (glibc otherwise keeps it reserved)."""
+    import gc
+
+    gc.collect()
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass  # not Linux/glibc
+
+
 def _ocr_image_with_figures(image) -> tuple[str, list]:
+    with _ocr_gate:
+        try:
+            return _ocr_image_with_figures_unlocked(image)
+        finally:
+            _release_memory()
+
+
+def _ocr_image_with_figures_unlocked(image) -> tuple[str, list]:
     from .figures import extract_figures
 
     engine = ocr_engine()
@@ -361,7 +398,7 @@ def _ocr_image_with_figures(image) -> tuple[str, list]:
     if engine == "tesseract":
         text = _ocr_tesseract(_prepare(image))
     else:
-        if max(image.size) < _MIN_SIDE:
+        if max(image.size) < _MIN_SIDE and OCR_PASSES == 2:
             # Small (e.g. WhatsApp) photos: which lines near the edges get detected
             # flips with tiny changes in size and margin, so read twice with
             # different preparations and merge. Costs ~2 s more per photo.
