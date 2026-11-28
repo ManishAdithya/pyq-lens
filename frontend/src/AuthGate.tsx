@@ -325,12 +325,15 @@ function Account({ client, site }: { client: AuthClient; site: Site }) {
           </button>
         </form>
 
-        <p className="auth-switch">
-          {creating ? 'Already have an account?' : 'New to PYQ Lens?'}{' '}
-          <button type="button" className="link" disabled={pending} onClick={() => switchMode(!creating)}>
-            {creating ? 'Sign in' : 'Create an account'}
-          </button>
-        </p>
+        {/* Sign-in has the "Sign up first" box at the top instead. */}
+        {creating && (
+          <p className="auth-switch">
+            Already have an account?{' '}
+            <button type="button" className="link" disabled={pending} onClick={() => switchMode(false)}>
+              Sign in
+            </button>
+          </p>
+        )}
       </div>
     </AuthLayout>
   )
