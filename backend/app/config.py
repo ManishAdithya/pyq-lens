@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def _load_dotenv(path: Path) -> None:
-    """Read KEY=value lines from the project's .env (real env vars win)."""
+    """Read KEY=value lines without overriding existing settings."""
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -19,6 +19,7 @@ def _load_dotenv(path: Path) -> None:
 
 
 _load_dotenv(BASE_DIR.parent / ".env")
+_load_dotenv(BASE_DIR.parent / ".env.local")
 DATA_DIR = Path(os.getenv("PYQ_DATA_DIR", BASE_DIR / "data"))
 ON_RENDER = os.getenv("RENDER") == "true"
 
@@ -40,11 +41,12 @@ def _database_url() -> str:
 
 DATABASE_URL = _database_url()
 
-# If set, creating/editing/deleting anything requires the X-Upload-Key header.
-# Viewing analysis stays open to everyone.
-UPLOAD_KEY = os.getenv("UPLOAD_KEY", "").strip()
-if ON_RENDER and not UPLOAD_KEY:
-    raise RuntimeError("Set UPLOAD_KEY before deploying PYQ Lens on Render.")
+NEON_AUTH_BASE_URL = os.getenv("NEON_AUTH_BASE_URL", "").strip().rstrip("/")
+NEON_AUTH_JWKS_URL = os.getenv("NEON_AUTH_JWKS_URL", "").strip()
+if (ON_RENDER or not DATABASE_URL.startswith("sqlite:") or NEON_AUTH_BASE_URL) and not (
+    NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL
+):
+    raise RuntimeError("Set NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL to use private workspaces.")
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
 

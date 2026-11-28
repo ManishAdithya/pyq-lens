@@ -8,7 +8,7 @@ import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
@@ -18,7 +18,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import analysis
-from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, UPLOAD_KEY
+from .auth import current_owner
+from .config import CORS_ORIGINS, FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL
 from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
 from .figures import MARKER_RE as FIG_MARKER
 from .extract import ExtractError, extract_file, ocr_available, ocr_engine
@@ -41,17 +42,13 @@ if CORS_ORIGINS:
     )
 
 
-def get_db():
+def get_db(owner_id: str | None = Depends(current_owner)):
     db = SessionLocal()
+    db.info["owner_id"] = owner_id
     try:
         yield db
     finally:
         db.close()
-
-
-def require_key(x_upload_key: str | None = Header(default=None)) -> None:
-    if UPLOAD_KEY and x_upload_key != UPLOAD_KEY:
-        raise HTTPException(401, "This action needs the upload key.")
 
 
 # ------------------------------------------------------------------ schemas
@@ -110,7 +107,17 @@ def _question_dict(q: Question) -> dict:
 
 
 def _get(db: Session, model, obj_id: int):
-    obj = db.get(model, obj_id)
+    statement = select(model).where(model.id == obj_id)
+    owner_id = db.info["owner_id"]
+    if owner_id is not None:
+        if model is Figure:
+            statement = statement.join(Figure.question).join(Question.paper).join(Paper.subject)
+        elif model is Question:
+            statement = statement.join(Question.paper).join(Paper.subject)
+        elif model is Paper:
+            statement = statement.join(Paper.subject)
+        statement = statement.where(Subject.owner_id == owner_id)
+    obj = db.scalar(statement)
     if obj is None:
         raise HTTPException(404, f"{model.__name__} not found")
     return obj
@@ -121,24 +128,30 @@ def _get(db: Session, model, obj_id: int):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine(), "upload_key_required": bool(UPLOAD_KEY)}
+    return {"ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine(), "auth_url": NEON_AUTH_BASE_URL}
 
 
 @app.get("/api/subjects")
 def list_subjects(db: Session = Depends(get_db)) -> list[dict]:
-    paper_counts = dict(db.execute(select(Paper.subject_id, func.count(Paper.id)).group_by(Paper.subject_id)).all())
+    statement = select(Subject.id)
+    if db.info["owner_id"] is not None:
+        statement = statement.where(Subject.owner_id == db.info["owner_id"])
+    subjects = db.scalars(select(Subject).where(Subject.id.in_(statement)).order_by(Subject.name)).all()
+    paper_counts = dict(db.execute(
+        select(Paper.subject_id, func.count(Paper.id)).where(Paper.subject_id.in_(statement)).group_by(Paper.subject_id)
+    ).all())
     q_counts = dict(
         db.execute(
-            select(Paper.subject_id, func.count(Question.id)).join(Question).group_by(Paper.subject_id)
+            select(Paper.subject_id, func.count(Question.id)).join(Question)
+            .where(Paper.subject_id.in_(statement)).group_by(Paper.subject_id)
         ).all()
     )
-    subjects = db.scalars(select(Subject).order_by(Subject.name)).all()
     return [_subject_dict(s, paper_counts.get(s.id, 0), q_counts.get(s.id, 0)) for s in subjects]
 
 
-@app.post("/api/subjects", dependencies=[Depends(require_key)], status_code=201)
+@app.post("/api/subjects", status_code=201)
 def create_subject(body: SubjectIn, db: Session = Depends(get_db)) -> dict:
-    s = Subject(name=body.name.strip(), code=body.code.strip(), syllabus=body.syllabus)
+    s = Subject(name=body.name.strip(), code=body.code.strip(), syllabus=body.syllabus, owner_id=db.info["owner_id"])
     db.add(s)
     db.commit()
     return _subject_dict(s)
@@ -150,7 +163,7 @@ def get_subject(subject_id: int, db: Session = Depends(get_db)) -> dict:
     return _subject_dict(s, len(s.papers), sum(len(p.questions) for p in s.papers))
 
 
-@app.patch("/api/subjects/{subject_id}", dependencies=[Depends(require_key)])
+@app.patch("/api/subjects/{subject_id}")
 def update_subject(subject_id: int, body: SubjectPatch, db: Session = Depends(get_db)) -> dict:
     s = _get(db, Subject, subject_id)
     for key, value in body.model_dump(exclude_none=True).items():
@@ -159,7 +172,7 @@ def update_subject(subject_id: int, body: SubjectPatch, db: Session = Depends(ge
     return _subject_dict(s, len(s.papers))
 
 
-@app.delete("/api/subjects/{subject_id}", dependencies=[Depends(require_key)], status_code=204, response_class=Response, response_model=None)
+@app.delete("/api/subjects/{subject_id}", status_code=204, response_class=Response, response_model=None)
 def delete_subject(subject_id: int, db: Session = Depends(get_db)) -> None:
     db.delete(_get(db, Subject, subject_id))
     db.commit()
@@ -171,7 +184,7 @@ def list_papers(subject_id: int, db: Session = Depends(get_db)) -> list[dict]:
     return [_paper_dict(p, len(p.questions)) for p in sorted(s.papers, key=lambda p: (p.year, p.label))]
 
 
-@app.post("/api/subjects/{subject_id}/papers", dependencies=[Depends(require_key)], status_code=201)
+@app.post("/api/subjects/{subject_id}/papers", status_code=201)
 async def upload_paper(
     subject_id: int,
     year: int = Form(..., ge=1950, le=2100),
@@ -310,7 +323,7 @@ class PagesIn(BaseModel):
     figures: dict[str, str] = Field(default_factory=dict, max_length=MAX_PAGES * 6)
 
 
-@app.post("/api/subjects/{subject_id}/read", dependencies=[Depends(require_key)])
+@app.post("/api/subjects/{subject_id}/read")
 async def read_page(subject_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
     """Read one photo / PDF / text file and return its text without saving anything."""
     subject = _get(db, Subject, subject_id)
@@ -334,13 +347,13 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
     }
 
 
-@app.post("/api/group")
+@app.post("/api/group", dependencies=[Depends(current_owner)])
 def group(body: GroupIn) -> dict:
     """Suggest which page texts belong to which paper (nothing is saved)."""
     return group_pages(body.texts)
 
 
-@app.post("/api/subjects/{subject_id}/papers/from-pages", dependencies=[Depends(require_key)], status_code=201)
+@app.post("/api/subjects/{subject_id}/papers/from-pages", status_code=201)
 def create_from_pages(subject_id: int, body: PagesIn, db: Session = Depends(get_db)) -> dict:
     """Save one paper from page texts already read with /read, in the order given."""
     _get(db, Subject, subject_id)
@@ -355,10 +368,10 @@ def create_from_pages(subject_id: int, body: PagesIn, db: Session = Depends(get_
 @app.get("/api/figures/{figure_id}")
 def get_figure(figure_id: int, db: Session = Depends(get_db)) -> Response:
     fig = _get(db, Figure, figure_id)
-    return Response(fig.data, media_type=fig.mime, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    return Response(fig.data, media_type=fig.mime, headers={"Cache-Control": "private, no-store"})
 
 
-@app.patch("/api/papers/{paper_id}", dependencies=[Depends(require_key)])
+@app.patch("/api/papers/{paper_id}")
 def update_paper(paper_id: int, body: PaperPatch, db: Session = Depends(get_db)) -> dict:
     p = _get(db, Paper, paper_id)
     for key, value in body.model_dump(exclude_none=True).items():
@@ -367,7 +380,7 @@ def update_paper(paper_id: int, body: PaperPatch, db: Session = Depends(get_db))
     return _paper_dict(p, len(p.questions))
 
 
-@app.delete("/api/papers/{paper_id}", dependencies=[Depends(require_key)], status_code=204, response_class=Response, response_model=None)
+@app.delete("/api/papers/{paper_id}", status_code=204, response_class=Response, response_model=None)
 def delete_paper(paper_id: int, db: Session = Depends(get_db)) -> None:
     db.delete(_get(db, Paper, paper_id))
     db.commit()
@@ -378,7 +391,7 @@ def list_questions(paper_id: int, db: Session = Depends(get_db)) -> list[dict]:
     return [_question_dict(q) for q in _get(db, Paper, paper_id).questions]
 
 
-@app.post("/api/papers/{paper_id}/questions", dependencies=[Depends(require_key)], status_code=201)
+@app.post("/api/papers/{paper_id}/questions", status_code=201)
 def add_question(paper_id: int, body: QuestionIn, db: Session = Depends(get_db)) -> dict:
     p = _get(db, Paper, paper_id)
     q = Question(
@@ -390,7 +403,7 @@ def add_question(paper_id: int, body: QuestionIn, db: Session = Depends(get_db))
     return _question_dict(q)
 
 
-@app.patch("/api/questions/{question_id}", dependencies=[Depends(require_key)])
+@app.patch("/api/questions/{question_id}")
 def update_question(question_id: int, body: QuestionPatch, db: Session = Depends(get_db)) -> dict:
     q = _get(db, Question, question_id)
     data = body.model_dump(exclude_unset=True)
@@ -402,7 +415,7 @@ def update_question(question_id: int, body: QuestionPatch, db: Session = Depends
     return _question_dict(q)
 
 
-@app.delete("/api/questions/{question_id}", dependencies=[Depends(require_key)], status_code=204, response_class=Response, response_model=None)
+@app.delete("/api/questions/{question_id}", status_code=204, response_class=Response, response_model=None)
 def delete_question(question_id: int, db: Session = Depends(get_db)) -> None:
     db.delete(_get(db, Question, question_id))
     db.commit()

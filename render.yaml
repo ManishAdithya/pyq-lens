@@ -7,7 +7,9 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: UPLOAD_KEY
+      - key: NEON_AUTH_BASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
         sync: false
       - key: INSTALL_RAPIDOCR
         value: "false"

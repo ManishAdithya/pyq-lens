@@ -13,4 +13,5 @@ _TMP = tempfile.mkdtemp(prefix="pyqlens-tests-")
 os.environ["PYQ_DATA_DIR"] = _TMP
 os.environ["DATABASE_URL"] = ""  # never a configured Postgres either
 os.environ["FRONTEND_DIST"] = os.path.join(_TMP, "no-frontend")
-os.environ["UPLOAD_KEY"] = ""
+os.environ["NEON_AUTH_BASE_URL"] = ""
+os.environ["NEON_AUTH_JWKS_URL"] = ""

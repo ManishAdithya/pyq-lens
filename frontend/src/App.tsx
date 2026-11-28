@@ -36,7 +36,9 @@ export function navigate(path: string) {
   window.location.hash = path
 }
 
-export default function App() {
+type AccountControls = { name: string; signOut: () => Promise<void>; pending: boolean; error: string }
+
+export default function App({ account }: { account?: AccountControls }) {
   const [route, setRoute] = useState(parseHash)
   const [subjects, setSubjects] = useState<Subject[] | null>(null)
   const [error, setError] = useState('')
@@ -95,6 +97,15 @@ export default function App() {
 
       <main className="main">
         <div className="main-inner">
+          {account && (
+            <div className="account-bar">
+              <span className="muted truncate">{account.name}</span>
+              <button className="btn" type="button" disabled={account.pending} onClick={() => {
+                if (!unsaved || window.confirm('Sign out and discard your unsaved photo batches?')) void account.signOut()
+              }}>Sign out</button>
+              {account.error && <span className="alert error" role="alert">{account.error}</span>}
+            </div>
+          )}
           {error && <div className="alert error">{error}</div>}
           {route.subjectId === null ? (
             <Home key={String(route.create)} subjects={subjects} startCreating={route.create} onCreated={refreshSubjects} />

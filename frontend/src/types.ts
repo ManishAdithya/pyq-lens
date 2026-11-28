@@ -87,7 +87,7 @@ export interface Analysis {
 export interface Health {
   ok: boolean
   ocr: boolean
-  upload_key_required: boolean
+  auth_url: string
 }
 
 export interface PageRead {

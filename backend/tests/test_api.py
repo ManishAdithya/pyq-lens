@@ -175,3 +175,41 @@ def test_figures_are_saved_with_their_question(client):
     assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
     a = client.get(f"/api/subjects/{sid}/analysis").json()
     assert [len(q["figures"]) for q in a["questions"]] == [0, 1, 0]
+
+
+def test_accounts_cannot_access_each_others_workspace(client):
+    from fastapi import Header, HTTPException
+
+    from app.auth import current_owner
+    from app.db import Figure, Paper, Question, SessionLocal, Subject
+    from app.main import app
+
+    def test_owner(x_test_user: str | None = Header(default=None)):
+        if x_test_user is None:
+            raise HTTPException(401)
+        return x_test_user
+
+    with SessionLocal.begin() as db:
+        subject = Subject(name="Private", owner_id="alice")
+        paper = Paper(year=2025, subject=subject)
+        question = Question(number="1", text="Explain deadlock.", paper=paper)
+        figure = Figure(question=question, data=b"fixture")
+        db.add(figure)
+        db.flush()
+        sid, pid, qid, fid = subject.id, paper.id, question.id, figure.id
+
+    app.dependency_overrides[current_owner] = test_owner
+    try:
+        alice = {"X-Test-User": "alice"}
+        bob = {"X-Test-User": "bob"}
+        assert client.get("/api/subjects").status_code == 401
+        assert client.get("/api/subjects", headers=bob).json() == []
+        assert [s["id"] for s in client.get("/api/subjects", headers=alice).json()] == [sid]
+        for path in (f"/api/subjects/{sid}/analysis", f"/api/papers/{pid}/questions", f"/api/figures/{fid}"):
+            assert client.get(path, headers=alice).status_code == 200
+            assert client.get(path, headers=bob).status_code == 404
+        assert client.patch(f"/api/questions/{qid}", headers=bob, json={"text": "Changed"}).status_code == 404
+        assert client.delete(f"/api/papers/{pid}", headers=bob).status_code == 404
+        assert client.delete(f"/api/subjects/{sid}", headers=alice).status_code == 204
+    finally:
+        app.dependency_overrides.pop(current_owner)

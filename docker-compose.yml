@@ -5,6 +5,8 @@ services:
     ports:
       - "8000:7860"
     env_file:
+      - path: .env.local
+        required: false
       - path: .env
         required: false
     volumes:

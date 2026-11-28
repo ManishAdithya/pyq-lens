@@ -101,12 +101,15 @@ This creates six made-up Operating Systems papers (2019 to 2024) with patterns p
 
 The [Render Blueprint](https://render.com/docs/infrastructure-as-code) in `render.yaml` deploys the website and API together on a Free Docker web service. A free Neon Postgres database keeps subjects, papers, and analysis data across Render restarts.
 
+For local development against a linked Neon branch, run `neon deploy` from the repo root to sync its connection settings. FastAPI uses the pooled `DATABASE_URL` through SQLAlchemy and psycopg. It reads shell variables first, then `.env`, then `.env.local`. Docker Compose also loads both files, with `.env` taking precedence. Without a database URL, the app uses local SQLite.
+
 1. Push the repo, including `render.yaml`, to GitHub.
 2. Create a free [Neon](https://neon.com) project. Click **Connect** and copy the Postgres connection string, including its SSL settings.
-3. In the [Render dashboard](https://dashboard.render.com/), choose **New → Blueprint**, connect the GitHub repo, and enter the two values when prompted:
+3. Enable managed Neon Auth with `neon deploy`. Add the Render site origin to the Neon Auth trusted domains. Use the origin with `https://` and without a trailing slash.
+4. In the [Render dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect the GitHub repo. For an existing service, set these values in its **Environment** settings:
    - `DATABASE_URL` is the Neon connection string.
-   - `UPLOAD_KEY` is a password you choose for adding, editing, or deleting data. Anyone with the site URL can view the papers and analysis.
-4. Once the service is live, open its `onrender.com` URL. The first visit after the service sleeps can take about a minute.
+   - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` come from `.env.local` after `neon deploy`.
+5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account and access their own subjects, papers, and analysis. The first visit after the service sleeps can take about a minute.
 
 The Free deployment uses Tesseract to keep OCR lighter on Render's 512 MB instance. It reads text from scans and photos. RapidOCR offers better accuracy on difficult phone photos and supports cropping diagrams from them in the local Docker build. Large scans can take longer on the free instance.
 
@@ -129,7 +132,7 @@ See [.env.example](.env.example). All settings are optional.
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | SQLite in `backend/data/` | Postgres URL for hosting |
-| `UPLOAD_KEY` | none (open) | Key required to add, edit or delete |
+| `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | unset | Required with Postgres. Managed Neon Auth sign-in and token verification |
 | `MAX_UPLOAD_MB` | 15 | Upload size limit |
 | `TESSERACT_CMD` | auto | Path to `tesseract` if it isn't on PATH |
 | `PYQ_OCR` | auto | Force an OCR engine: `rapidocr` or `tesseract` |

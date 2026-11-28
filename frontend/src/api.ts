@@ -1,6 +1,10 @@
 import type { Analysis, BatchGrouping, Health, Paper, PageRead, Question, Subject } from './types'
 
-const KEY_STORAGE = 'pyqlens.uploadKey'
+let getToken: (() => Promise<string | undefined>) | undefined
+
+export function setTokenProvider(provider: typeof getToken) {
+  getToken = provider
+}
 
 export class ApiError extends Error {
   status: number
@@ -10,10 +14,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, responseType: 'json' | 'blob' = 'json'): Promise<T> {
   const headers: Record<string, string> = {}
-  const key = localStorage.getItem(KEY_STORAGE)
-  if (key) headers['X-Upload-Key'] = key
+  if (getToken && path !== '/health') {
+    const token = await getToken()
+    if (!token) throw new ApiError(401, 'Sign in to open your workspace.')
+    headers.Authorization = `Bearer ${token}`
+  }
 
   let payload: BodyInit | undefined
   if (body instanceof FormData) {
@@ -23,16 +30,7 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
     payload = JSON.stringify(body)
   }
 
-  const res = await fetch(`/api${path}`, { method, headers, body: payload })
-
-  if (res.status === 401 && !retried) {
-    const entered = window.prompt('Adding or changing papers needs the upload key. Ask whoever runs this site for it.')
-    if (entered) {
-      localStorage.setItem(KEY_STORAGE, entered.trim())
-      return request<T>(method, path, body, true)
-    }
-  }
-  if (res.status === 401) localStorage.removeItem(KEY_STORAGE)
+  const res = await fetch(`/api${path}`, { method, headers, body: payload, cache: 'no-store' })
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
@@ -46,11 +44,13 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
     throw new ApiError(res.status, message)
   }
   if (res.status === 204) return undefined as T
+  if (responseType === 'blob') return res.blob() as Promise<T>
   return res.json() as Promise<T>
 }
 
 export const api = {
   health: () => request<Health>('GET', '/health'),
+  figure: (id: number) => request<Blob>('GET', `/figures/${id}`, undefined, 'blob'),
 
   subjects: () => request<Subject[]>('GET', '/subjects'),
   subject: (id: number) => request<Subject>('GET', `/subjects/${id}`),

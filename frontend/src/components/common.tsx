@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api'
 import type { Analysis, AnalysisQuestion, TopicStat } from '../types'
 
 export const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -99,15 +101,36 @@ export function Donut({ parts, size = 132 }: { parts: { label: string; value: nu
   )
 }
 
+function Figure({ id }: { id: number }) {
+  const [url, setUrl] = useState('')
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    let objectUrl = ''
+    void api.figure(id).then((blob) => {
+      if (!active) return
+      objectUrl = URL.createObjectURL(blob)
+      setUrl(objectUrl)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [id])
+  if (failed) return <span className="muted small">Diagram unavailable</span>
+  if (!url) return null
+  return (
+    <a href={url} target="_blank" rel="noreferrer" title="Open diagram full size">
+      <img src={url} alt="Diagram from the question paper" loading="lazy" />
+    </a>
+  )
+}
+
 export function Figures({ ids }: { ids?: number[] }) {
   if (!ids?.length) return null
   return (
     <span className="q-figs">
-      {ids.map((id) => (
-        <a key={id} href={`/api/figures/${id}`} target="_blank" rel="noreferrer" title="Open diagram full size">
-          <img src={`/api/figures/${id}`} alt="Diagram from the question paper" loading="lazy" />
-        </a>
-      ))}
+      {ids.map((id) => <Figure key={id} id={id} />)}
     </span>
   )
 }

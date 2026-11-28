@@ -78,6 +78,10 @@ export function closeBatch(subjectId: number) {
   emit()
 }
 
+export function closeAllBatches() {
+  for (const subjectId of batches.keys()) closeBatch(subjectId)
+}
+
 export function startBatch(subjectId: number, files: File[]) {
   closeBatch(subjectId)
   const id = Date.now()

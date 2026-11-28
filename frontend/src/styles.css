@@ -39,6 +39,32 @@
   font-feature-settings: 'tnum' 1;
 }
 
+.auth-shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.auth-panel {
+  width: min(100%, 420px);
+  padding: clamp(20px, 6vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.auth-panel h1 { margin: 24px 0 8px; }
+.auth-form { display: grid; gap: 16px; margin: 24px 0 16px; }
+.auth-form label { display: grid; gap: 6px; }
+.auth-form input { width: 100%; }
+.account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
 * {
   box-sizing: border-box;
 }

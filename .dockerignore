@@ -7,3 +7,4 @@ frontend/dist
 samples/*.pdf
 .git
 .env
+.env.local
