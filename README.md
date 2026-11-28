@@ -15,6 +15,11 @@ Live at **https://pyq-lens.onrender.com**. Sign up with an email and password; e
 
 Everything is free and open source. There are no paid APIs and no API keys.
 
+> **Photos are slow on the shared website (20–40 seconds each). On your own computer they take about 5–10 seconds.**
+>
+> [![Run it on your computer](https://img.shields.io/badge/%F0%9F%92%BB_Run_it_on_your_computer-step--by--step_guide-7c5cff?style=for-the-badge)](#run-it-on-your-computer)
+> [![Let an AI set it up for you](https://img.shields.io/badge/%F0%9F%A4%96_Too_lazy%3F-copy_a_prompt_for_your_AI-22d3ee?style=for-the-badge)](#let-an-ai-set-it-up-for-you)
+
 ![PYQ Lens demo](demo/pyq-lens-demo.gif)
 
 The GIF plays at 2× speed. The full video is [demo/pyq-lens-demo.mp4](demo/pyq-lens-demo.mp4).
@@ -68,6 +73,41 @@ React dashboard
 The shared website runs on free hosting, where each photo takes 20–40 seconds. On your own laptop it takes about 5–10 seconds (it uses up to 8 of your CPU cores), nothing falls asleep, and your papers stay on your computer. You don't need an account or any API keys.
 
 There are two ways to set it up. **Docker** is the fewest steps. **Python + Node** needs no Docker and is easier to update and change.
+
+### Let an AI set it up for you
+
+Too lazy to follow the steps? Copy the prompt below (click the copy icon at the top-right of the box) and paste it into ChatGPT, Claude, Gemini or any AI chat. It will walk you through the setup one step at a time and help if something goes wrong. If your AI can run commands on your computer (for example Claude Code, Cursor or GitHub Copilot in agent mode), it can do the whole setup for you.
+
+```text
+Help me run PYQ Lens on my own computer. It's a free, open-source web app
+that reads previous-year exam papers. The code is at
+https://github.com/ManishAdithya/pyq-lens and the setup guide is in the
+"Run it on your computer" section of its README.
+
+Please guide me step by step. I'm not very technical, so:
+- First ask which operating system I use (Windows, macOS or Linux).
+- Give me ONE step or command at a time, tell me where to type it, and wait
+  for me to paste back what happened before moving on.
+- Before installing anything, check whether I already have it
+  (for example "git --version", "python --version", "node --version").
+
+Use the "Python + Node" way from the README unless I already have Docker:
+1. Install Git, Python 3.10-3.12 (on Windows tick "Add python.exe to PATH")
+   and Node.js LTS, if missing.
+2. git clone https://github.com/ManishAdithya/pyq-lens.git, then cd pyq-lens
+3. python -m venv backend\.venv
+4. backend\.venv\Scripts\pip install -r backend\requirements-dev.txt -r backend\requirements-ocr.txt
+5. cd frontend; npm install; npm run build; cd ..
+6. backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000
+7. Open http://localhost:8000 (no sign-in needed on my own computer).
+On macOS or Linux, use python3 and backend/.venv/bin/ instead of
+backend\.venv\Scripts\.
+
+If you can run commands on my computer yourself, do the steps for me and
+tell me what you did. If a step fails, explain the error in plain words and
+fix it. At the end, tell me the single command I need to start it again
+next time, and how to stop it.
+```
 
 ### What you need
 

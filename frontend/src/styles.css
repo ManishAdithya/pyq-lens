@@ -2292,3 +2292,25 @@ label.hosted-notice-accept {
   cursor: default;
   opacity: 0.6;
 }
+.hosted-notice-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.hosted-notice-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.hosted-notice-links a:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}

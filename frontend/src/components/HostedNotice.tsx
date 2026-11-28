@@ -5,6 +5,7 @@
 const KEY = 'pyq-lens-hosted-notice-v1'
 
 export const LOCAL_GUIDE = 'https://github.com/ManishAdithya/pyq-lens#run-it-on-your-computer'
+export const AI_PROMPT = 'https://github.com/ManishAdithya/pyq-lens#let-an-ai-set-it-up-for-you'
 
 export function noticeAccepted(): boolean {
   try {
@@ -40,6 +41,14 @@ export default function HostedNotice({
         </a>{' '}
         and it's very easy to set up.
       </p>
+      <div className="hosted-notice-links">
+        <a href={LOCAL_GUIDE} target="_blank" rel="noreferrer">
+          <span aria-hidden="true">💻</span> Step-by-step setup guide
+        </a>
+        <a href={AI_PROMPT} target="_blank" rel="noreferrer">
+          <span aria-hidden="true">🤖</span> Too lazy? Copy a prompt for your AI
+        </a>
+      </div>
       <label className="hosted-notice-accept">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span>I understand.</span>
