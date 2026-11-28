@@ -6,6 +6,7 @@ import App from './App'
 import { closeAllBatches } from './batchStore'
 import HostedNotice, { acceptNotice, noticeAccepted } from './components/HostedNotice'
 import { Logo } from './components/Icon'
+import InstallApp from './components/InstallApp'
 import ServerToast from './components/ServerToast'
 
 /** Seconds-since-epoch expiry from a JWT, or 0 if it can't be read. */
@@ -325,6 +326,7 @@ function Account({ client, site }: { client: AuthClient; site: Site }) {
           </button>
         </form>
 
+        <InstallApp className="auth-install" />
         {/* Sign-in has the "Sign up first" box at the top instead. */}
         {creating && (
           <p className="auth-switch">

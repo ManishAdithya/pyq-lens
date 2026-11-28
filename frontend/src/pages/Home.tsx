@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { navigate } from '../App'
 import Icon from '../components/Icon'
+import InstallApp from '../components/InstallApp'
 import { Disclaimer } from '../components/common'
 import type { Subject } from '../types'
 
@@ -60,6 +61,7 @@ export default function Home({
           <button className="btn primary lg" onClick={() => setCreating(true)}>
             <Icon name="plus" size={18} /> New subject
           </button>
+          <InstallApp />
           {subjects && subjects.length > 0 && (
             <div className="hero-stats">
               <div>

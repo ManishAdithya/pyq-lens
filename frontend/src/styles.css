@@ -2314,3 +2314,64 @@ label.hosted-notice-accept {
   border-color: var(--cyan);
   color: var(--cyan);
 }
+
+/* ------------------------------------------------------- install app */
+.install-app {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.install-btn {
+  gap: 0.45rem;
+  border-color: rgba(34, 211, 238, 0.45);
+  color: var(--text);
+}
+.install-btn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.hero-actions .install-btn {
+  padding: 0.8rem 1.1rem;
+}
+.install-help {
+  max-width: 360px;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.install-help strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 0.35rem;
+}
+.install-help ol {
+  margin: 0 0 0.4rem;
+  padding-left: 1.15rem;
+}
+.install-help span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.auth-install {
+  align-items: center;
+}
+.auth-install .install-btn {
+  width: 100%;
+  justify-content: center;
+}
+.auth-install .install-help {
+  max-width: none;
+  width: 100%;
+}
+/* Home hero: keep "New subject" and "Install app" side by side; the steps
+   open under the install button without moving the other one. */
+.hero-actions:has(.install-help) {
+  align-items: flex-start;
+}
+.hero-actions .install-app {
+  align-items: flex-start;
+}
