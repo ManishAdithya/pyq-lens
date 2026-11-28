@@ -1,5 +1,5 @@
 import type { Analysis } from '../types'
-import { Bar, Donut, SERIES, Spark, TopicBadges, pct } from './common'
+import { Bar, Disclaimer, Donut, SERIES, Spark, TopicBadges, pct } from './common'
 
 export default function Overview({ analysis, subjectId }: { analysis: Analysis; subjectId: number }) {
   const n = analysis.paper_count
@@ -19,6 +19,7 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
 
   return (
     <div className="stack-lg">
+      <Disclaimer compact />
       <div className="kpis">
         <Kpi value={real.length} label="Topics found" sub={`across ${n} papers`} />
         <Kpi value={everyPaper} label="Asked every paper" sub="the safest bets" />
@@ -86,7 +87,7 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
           <section className="panel accent-due">
             <div className="panel-head">
               <div>
-                <h2>Likely due</h2>
+                <h2>Might be due</h2>
                 <p>Usually asked, but missing from the latest paper.</p>
               </div>
             </div>
@@ -171,8 +172,8 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
           <section className="panel">
             <div className="panel-head">
               <div>
-                <h2>Never asked</h2>
-                <p>In your syllabus, not in any paper yet.</p>
+                <h2>Might come up in future</h2>
+                <p>In your syllabus but not asked in any uploaded paper yet. Examiners do pick these, so don't skip them.</p>
               </div>
             </div>
             <div className="chips">

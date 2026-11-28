@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
+import { closeBatch } from '../batchStore'
 import { SECTIONS, navigate } from '../App'
 import Icon from '../components/Icon'
 import Overview from '../components/Overview'
@@ -21,6 +22,8 @@ export default function SubjectPage({
   const [subject, setSubject] = useState<Subject | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState('')
+  const [incoming, setIncoming] = useState<{ id: number; files: File[] } | null>(null)
+  const pickerRef = useRef<HTMLInputElement>(null)
 
   const reload = useCallback(async () => {
     try {
@@ -60,6 +63,7 @@ export default function SubjectPage({
     if (!window.confirm(`Delete "${subject.name}" and all its papers? This can't be undone.`)) return
     try {
       await api.deleteSubject(subject.id)
+      closeBatch(subject.id) // drop any unsaved photos for it too
       await onSubjectsChanged()
       navigate('/')
     } catch (e) {
@@ -96,9 +100,23 @@ export default function SubjectPage({
           </div>
         </div>
         <div className="head-actions">
-          <a className="btn primary" href={`#/s/${subjectId}/papers`}>
+          <button className="btn primary" onClick={() => pickerRef.current?.click()}>
             <Icon name="upload" size={16} /> Upload papers
-          </a>
+          </button>
+          <input
+            ref={pickerRef}
+            type="file"
+            multiple
+            hidden
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? [])
+              e.target.value = ''
+              if (!files.length) return
+              setIncoming({ id: Date.now(), files })
+              if (current.id !== 'papers') navigate(`/s/${subjectId}/papers`)
+            }}
+          />
           <button className="icon-btn danger" onClick={remove} aria-label="Delete subject" title="Delete subject">
             <Icon name="trash" size={16} />
           </button>
@@ -121,16 +139,16 @@ export default function SubjectPage({
         <div className="panel empty">
           <h3>No questions yet</h3>
           <p>Upload a few years of question papers to see the patterns. Four or more papers gives reliable results.</p>
-          <a className="btn primary" href={`#/s/${subjectId}/papers`}>
+          <button className="btn primary" onClick={() => pickerRef.current?.click()}>
             <Icon name="upload" size={16} /> Upload papers
-          </a>
+          </button>
         </div>
       ) : (
         <>
           {current.id === 'overview' && <Overview analysis={analysis} subjectId={subjectId} />}
           {current.id === 'topics' && <Topics analysis={analysis} />}
           {current.id === 'repeats' && <Repeats analysis={analysis} />}
-          {current.id === 'papers' && <Papers subjectId={subjectId} onChange={afterChange} />}
+          {current.id === 'papers' && <Papers subjectId={subjectId} onChange={afterChange} incoming={incoming} />}
           {current.id === 'syllabus' && <Syllabus subject={subject} mode={analysis.mode} onSaved={afterChange} />}
         </>
       )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import { hasUnsaved, useAllBatches } from './batchStore'
 import Icon, { Logo } from './components/Icon'
 import Sidebar from './components/Sidebar'
 import Home from './pages/Home'
@@ -54,6 +55,19 @@ export default function App() {
     refreshSubjects()
   }, [refreshSubjects])
 
+  // Unsaved photo batches only live in this tab: warn before it is closed or reloaded.
+  const batches = useAllBatches()
+  const unsaved = batches.some(hasUnsaved)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+
   useEffect(() => {
     const onChange = () => {
       setRoute(parseHash())
@@ -93,7 +107,9 @@ export default function App() {
             />
           )}
         </div>
-        <footer className="footer">Patterns from past papers are a guide, not a guarantee. Cover the whole syllabus.</footer>
+        <footer className="footer">
+          Patterns from past papers are a guide, not a guarantee. PYQ Lens can miss topics; prepare the whole syllabus first.
+        </footer>
       </main>
     </div>
   )

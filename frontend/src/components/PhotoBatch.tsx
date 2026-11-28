@@ -1,27 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../api'
-import type { PageInfo, PageRead } from '../types'
-
-interface Photo {
-  file: File
-  url: string
-  status: 'waiting' | 'reading' | 'read' | 'error'
-  read?: PageRead
-  info?: PageInfo
-  error?: string
-}
-
-interface Draft {
-  key: number
-  label: string
-  year: string
-  pages: number[] // photo indexes, in reading order
-  status?: 'saving' | 'saved' | 'error'
-  message?: string
-}
-
-const SKIP = -1
-const NEW = -2
+import { useMemo } from 'react'
+import {
+  NEW,
+  SKIP,
+  closeBatch,
+  editDraft,
+  movePhoto,
+  saveBatch,
+  shiftPhoto,
+  useBatch,
+  type Photo,
+} from '../batchStore'
 
 /**
  * A pile of phone photos -> one or more papers.
@@ -29,142 +17,26 @@ const NEW = -2
  * 2. ask the server which photos belong together (exam header = new paper,
  *    numbering continues a paper, repeat shots skipped),
  * 3. let the user check and fix that with thumbnails, then save each paper.
+ *
+ * The state lives in batchStore, so leaving this screen mid-way loses nothing.
  */
-export default function PhotoBatch({
-  subjectId,
-  files,
-  onSaved,
-  onClose,
-}: {
-  subjectId: number
-  files: File[]
-  onSaved: () => Promise<void>
-  onClose: () => void
-}) {
-  const [photos, setPhotos] = useState<Photo[]>(() =>
-    files.map((file) => ({ file, url: URL.createObjectURL(file), status: 'waiting' })),
-  )
-  const [drafts, setDrafts] = useState<Draft[] | null>(null)
-  const [skipped, setSkipped] = useState<number[]>([])
-  const [phase, setPhase] = useState<'reading' | 'review' | 'saving' | 'done'>('reading')
-  const [error, setError] = useState('')
-  const nextKey = useRef(1)
-  const started = useRef(false)
-
-  // Free the thumbnail blobs when the batch goes away.
-  useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    ;(async () => {
-      const reads: (PageRead | null)[] = []
-      for (let i = 0; i < files.length; i++) {
-        setPhotos((ps) => ps.map((p, j) => (j === i ? { ...p, status: 'reading' } : p)))
-        try {
-          const read = await api.readPage(subjectId, files[i])
-          reads.push(read)
-          setPhotos((ps) => ps.map((p, j) => (j === i ? { ...p, status: 'read', read } : p)))
-        } catch (e) {
-          reads.push(null)
-          setPhotos((ps) => ps.map((p, j) => (j === i ? { ...p, status: 'error', error: (e as Error).message } : p)))
-        }
-      }
-      const ok = reads.map((r, i) => (r && r.text.trim() ? i : -1)).filter((i) => i >= 0)
-      if (!ok.length) {
-        setError('None of the photos could be read. Try sharper, well-lit photos, one page per photo.')
-        setDrafts([])
-        setPhase('review')
-        return
-      }
-      try {
-        const g = await api.groupPages(ok.map((i) => reads[i]!.text))
-        const toPhoto = (k: number) => ok[k]
-        setPhotos((ps) => ps.map((p, i) => ({ ...p, info: ok.includes(i) ? g.pages[ok.indexOf(i)] : undefined })))
-        setDrafts(
-          g.groups.map((grp) => ({
-            key: nextKey.current++,
-            label: grp.label,
-            year: grp.year ? String(grp.year) : '',
-            pages: grp.pages.map(toPhoto),
-          })),
-        )
-        setSkipped([
-          ...g.pages.filter((p) => p.duplicate_of !== null).map((p) => toPhoto(p.index)),
-          ...reads.map((_, i) => (ok.includes(i) ? -1 : i)).filter((i) => i >= 0),
-        ])
-      } catch (e) {
-        setError((e as Error).message)
-        setDrafts([{ key: nextKey.current++, label: '', year: '', pages: ok }])
-      }
-      setPhase('review')
-    })()
-  }, [files, subjectId])
-
+export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; onSaved: () => Promise<void> }) {
+  const batch = useBatch(subjectId)
+  const drafts = batch?.drafts ?? null
+  const liveDrafts = useMemo(() => (drafts ?? []).filter((d) => d.pages.length > 0 || !d.status), [drafts])
+  if (!batch) return null
+  const { photos, skipped, phase, error } = batch
   const readCount = photos.filter((p) => p.status === 'read' || p.status === 'error').length
-
-  function moveTo(photo: number, target: number) {
-    if (!drafts) return
-    const without = drafts.map((d) => ({ ...d, pages: d.pages.filter((p) => p !== photo) }))
-    const skippedNow = skipped.filter((p) => p !== photo)
-    if (target === SKIP) {
-      setDrafts(without)
-      setSkipped([...skippedNow, photo])
-    } else if (target === NEW) {
-      setDrafts([...without, { key: nextKey.current++, label: '', year: '', pages: [photo] }])
-      setSkipped(skippedNow)
-    } else {
-      setDrafts(without.map((d) => (d.key === target ? { ...d, pages: [...d.pages, photo] } : d)))
-      setSkipped(skippedNow)
-    }
-  }
-
-  function shift(draftKey: number, pos: number, dir: -1 | 1) {
-    setDrafts((ds) =>
-      ds!.map((d) => {
-        if (d.key !== draftKey) return d
-        const j = pos + dir
-        if (j < 0 || j >= d.pages.length) return d
-        const pages = [...d.pages]
-        ;[pages[pos], pages[j]] = [pages[j], pages[pos]]
-        return { ...d, pages }
-      }),
-    )
-  }
-
-  function edit(key: number, patch: Partial<Draft>) {
-    setDrafts((ds) => ds!.map((d) => (d.key === key ? { ...d, ...patch } : d)))
-  }
-
   const toSave = (drafts ?? []).filter((d) => d.pages.length > 0 && d.status !== 'saved')
   const missingYear = toSave.some((d) => !/^\d{4}$/.test(d.year))
-
-  async function saveAll() {
-    setError('')
-    setPhase('saving')
-    for (const d of toSave) {
-      edit(d.key, { status: 'saving', message: undefined })
-      try {
-        const paper = await api.paperFromPages(subjectId, {
-          year: Number(d.year),
-          label: d.label.trim() || d.year,
-          texts: d.pages.map((i) => photos[i].read!.text),
-          filenames: d.pages.map((i) => photos[i].file.name),
-          ocr_used: d.pages.some((i) => photos[i].read?.ocr_used),
-          // Diagrams cut out of these photos; the server attaches each to its question.
-          figures: Object.fromEntries(d.pages.flatMap((i) => (photos[i].read?.figures ?? []).map((f) => [f.id, f.src]))),
-        })
-        const extra = paper.warnings?.length ? ` · ${paper.warnings.join(' ')}` : ''
-        edit(d.key, { status: 'saved', message: `${paper.question_count} questions saved${extra}` })
-      } catch (e) {
-        edit(d.key, { status: 'error', message: (e as Error).message })
-      }
-    }
-    await onSaved()
-    setPhase('done')
+  const moveTo = (photo: number, target: number) => movePhoto(subjectId, photo, target)
+  const shift = (key: number, pos: number, dir: -1 | 1) => shiftPhoto(subjectId, key, pos, dir)
+  const edit = (key: number, patch: Parameters<typeof editDraft>[2]) => editDraft(subjectId, key, patch)
+  const saveAll = () => saveBatch(subjectId, onSaved)
+  const onClose = () => {
+    if (phase !== 'done' && !window.confirm("Discard these photos? Papers you haven't saved will be lost.")) return
+    closeBatch(subjectId)
   }
-
-  const liveDrafts = useMemo(() => (drafts ?? []).filter((d) => d.pages.length > 0 || !d.status), [drafts])
 
   if (phase === 'reading') {
     return (
@@ -174,7 +46,10 @@ export default function PhotoBatch({
             <h3>
               Reading photo {Math.min(readCount + 1, photos.length)} of {photos.length}…
             </h3>
-            <p className="muted small">Each photo takes a few seconds. Nothing is saved until you confirm.</p>
+            <p className="muted small">
+              Each photo takes a few seconds. You can switch to other sections meanwhile; reading carries on and nothing is
+              saved until you confirm.
+            </p>
           </div>
         </div>
         <div className="progress">

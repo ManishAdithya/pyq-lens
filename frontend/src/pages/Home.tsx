@@ -2,12 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { navigate } from '../App'
 import Icon from '../components/Icon'
+import { Disclaimer } from '../components/common'
 import type { Subject } from '../types'
 
 const STEPS = [
   { n: '01', title: 'Upload papers', text: 'Drop in 4–10 years of PDFs. Scans and photos work too, through OCR.' },
   { n: '02', title: 'Add the syllabus', text: 'Optional. It turns keyword groups into your real topic names.' },
-  { n: '03', title: 'See the patterns', text: 'Top topics, rising ones, repeats, and what is overdue this year.' },
+  { n: '03', title: 'See the patterns', text: 'Top topics, rising ones, repeats, and what might be due this year.' },
 ]
 
 export default function Home({
@@ -49,11 +50,11 @@ export default function Home({
         <div className="hero-glow" aria-hidden="true" />
         <span className="kicker">Previous year question analysis</span>
         <h1>
-          Know what your exam <span className="grad-text">will ask.</span>
+          Predict what your exam <span className="grad-text">might ask.</span>
         </h1>
         <p>
           PYQ Lens reads every question from past papers, groups them by topic, and shows what comes up most, what is rising,
-          what repeats word for word, and what is overdue.
+          what repeats word for word, and what might be due next.
         </p>
         <div className="hero-actions">
           <button className="btn primary lg" onClick={() => setCreating(true)}>
@@ -77,6 +78,8 @@ export default function Home({
           )}
         </div>
       </section>
+
+      <Disclaimer />
 
       {creating && (
         <form className="panel create-form" onSubmit={create}>

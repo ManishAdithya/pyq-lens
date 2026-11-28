@@ -29,8 +29,28 @@ export function TopicBadges({ topic, total }: { topic: TopicStat; total: number 
           Fading
         </span>
       )}
-      {topic.count === 0 && <span className="badge fading">Never asked</span>}
+      {topic.count === 0 && (
+        <span className="badge fading" title="In the syllabus, not asked in any uploaded paper yet">
+          Not asked yet
+        </span>
+      )}
     </span>
+  )
+}
+
+/** PYQ Lens shows patterns, not the real paper: said plainly wherever predictions appear. */
+export function Disclaimer({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className={compact ? 'disclaimer compact' : 'disclaimer'} role="note">
+      <span className="disclaimer-icon" aria-hidden="true">
+        i
+      </span>
+      <p>
+        <strong>These are patterns, not predictions you can bank on.</strong> PYQ Lens only sees past papers, so it can miss
+        topics or questions an examiner chooses this time. Use it to prioritise revision <em>after</em> you have prepared the
+        whole syllabus, not instead of it.
+      </p>
+    </div>
   )
 }
 

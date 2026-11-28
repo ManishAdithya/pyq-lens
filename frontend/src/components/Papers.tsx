@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { Paper, Question } from '../types'
+import { hasUnsaved, startBatch, useBatch } from '../batchStore'
 import PhotoBatch from './PhotoBatch'
 import { Figures } from './common'
 
@@ -33,10 +34,19 @@ function guessFromName(name: string): { year: string; label: string } {
   return { year, label }
 }
 
-export default function Papers({ subjectId, onChange }: { subjectId: number; onChange: () => Promise<void> }) {
+export default function Papers({
+  subjectId,
+  onChange,
+  incoming,
+}: {
+  subjectId: number
+  onChange: () => Promise<void>
+  // Files picked with the "Upload papers" button in the page header.
+  incoming?: { id: number; files: File[] } | null
+}) {
   const [papers, setPapers] = useState<Paper[] | null>(null)
   const [pending, setPending] = useState<Pending[]>([])
-  const [batch, setBatch] = useState<{ id: number; files: File[] } | null>(null)
+  const batch = useBatch(subjectId)
   const [error, setError] = useState('')
   const [notices, setNotices] = useState<string[]>([])
   const [pasteOpen, setPasteOpen] = useState(false)
@@ -56,6 +66,14 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
     load()
   }, [load])
 
+  const lastIncoming = useRef<number | null>(null)
+  useEffect(() => {
+    if (incoming && incoming.id !== lastIncoming.current) {
+      lastIncoming.current = incoming.id
+      addFiles(incoming.files)
+    }
+  }, [incoming]) // eslint-disable-line react-hooks/exhaustive-deps
+
   function addFiles(files: FileList | File[]) {
     // Name order = capture order for phone photos, which is usually page order.
     const added = Array.from(files).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
@@ -63,8 +81,14 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
     const others = added.filter((f) => !isImage(f))
     if (images.length) {
       // Photos go through "read, sort into papers, review". A new pick replaces
-      // an unsaved batch, so the screen never mixes two piles.
-      setBatch({ id: Date.now(), files: images })
+      // an unsaved batch (after asking), so the screen never mixes two piles.
+      if (
+        hasUnsaved(batch) &&
+        !window.confirm('You have photos that are not saved yet. Replace them with the new ones?')
+      ) {
+        return
+      }
+      startBatch(subjectId, images)
     }
     if (others.length) {
       const list = others.map((file) => ({ file, ...guessFromName(file.name), status: 'waiting' as const }))
@@ -162,14 +186,11 @@ export default function Papers({ subjectId, onChange }: { subjectId: number; onC
 
         {batch && (
           <PhotoBatch
-            key={batch.id}
             subjectId={subjectId}
-            files={batch.files}
             onSaved={async () => {
               await load()
               await onChange()
             }}
-            onClose={() => setBatch(null)}
           />
         )}
 

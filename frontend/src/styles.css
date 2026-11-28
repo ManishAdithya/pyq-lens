@@ -1824,3 +1824,64 @@ tr.detail td {
   max-height: 220px;
   object-fit: contain;
 }
+
+/* Unsaved photos waiting in a subject */
+.side-pending {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--due);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+  animation: pending-pulse 1.6s ease-in-out infinite;
+}
+@keyframes pending-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---------------------------------------------------------------- disclaimer */
+.disclaimer {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.09), rgba(251, 191, 36, 0.03));
+}
+.disclaimer p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-2);
+}
+.disclaimer strong {
+  color: var(--due);
+  font-weight: 650;
+}
+.disclaimer em {
+  font-style: normal;
+  font-weight: 650;
+  color: var(--text);
+}
+.disclaimer-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--due);
+  color: var(--due);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 0.8rem;
+  margin-top: 1px;
+}
+.disclaimer.compact {
+  padding: 0.65rem 0.95rem;
+}
+.disclaimer.compact p {
+  font-size: 0.82rem;
+}

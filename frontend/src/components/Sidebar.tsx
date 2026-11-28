@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { SECTIONS } from '../App'
+import { hasUnsaved, useAllBatches } from '../batchStore'
 import type { Subject } from '../types'
 import Icon, { Logo } from './Icon'
 
@@ -13,6 +14,7 @@ export default function Sidebar({
   section: string
 }) {
   const [query, setQuery] = useState('')
+  const batches = useAllBatches()
   const q = query.trim().toLowerCase()
   const list = (subjects ?? []).filter((s) => !q || `${s.name} ${s.code}`.toLowerCase().includes(q))
 
@@ -54,6 +56,16 @@ export default function Sidebar({
               <a className="side-subject-name" href={`#/s/${s.id}`}>
                 <span className="dot-mark" />
                 <span className="truncate">{s.name}</span>
+                {hasUnsaved(batches.find((b) => b.subjectId === s.id)) && (
+                  <span
+                    className="side-pending"
+                    title={
+                      batches.find((b) => b.subjectId === s.id)?.phase === 'reading'
+                        ? 'Reading photos…'
+                        : 'Photos waiting to be checked and saved'
+                    }
+                  />
+                )}
                 <span className="side-count">{s.paper_count}</span>
               </a>
               {active && (
