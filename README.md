@@ -15,6 +15,10 @@ Live at **https://pyq-lens.onrender.com**. Sign up with an email and password; e
 
 Everything is free and open source. There are no paid APIs and no API keys.
 
+![PYQ Lens demo](demo/pyq-lens-demo.gif)
+
+The GIF plays at 2× speed. The full video is [demo/pyq-lens-demo.mp4](demo/pyq-lens-demo.mp4).
+
 ## What it reads
 
 - **Digital PDFs**: the text layer is read directly, so these are almost instant.
