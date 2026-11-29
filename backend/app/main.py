@@ -23,11 +23,11 @@ from . import analysis
 from .auth import current_owner
 from .config import (
     CORS_ORIGINS, FRONTEND_DIST, HOSTED_NOTICE, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL, OCR_ONLY,
-    OCR_SERVICE_URL,
+    OCR_SERVICE_URL, PDF_ONLY,
 )
 from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
 from .figures import MARKER_RE as FIG_MARKER
-from .extract import ExtractError, extract_file, ocr_available, ocr_engine
+from .extract import IMAGE_EXTS, ExtractError, extract_file, ocr_available, ocr_engine
 from .pages import drop_overlap_duplicates, group_pages, order_pages
 from .splitter import split_questions
 from .wordfix import build_vocab, fix_spacing, looks_run_together
@@ -153,7 +153,26 @@ def health() -> dict:
         "ocr_only": OCR_ONLY,
         # Ask people to accept the shared site's limits before using it.
         "hosted_notice": HOSTED_NOTICE,
+        # False on the shared website: PDFs (and text) only, no photos.
+        "photos": not PDF_ONLY,
     }
+
+
+PHOTOS_OFF_MESSAGE = (
+    "Photos aren't accepted on the shared website: each one takes 20-40 seconds to read here. "
+    "Upload the paper as a PDF, or run PYQ Lens on your own computer, where photos take about 5-10 seconds."
+)
+
+
+def _refuse_photos(uploads: list[UploadFile]) -> None:
+    """On the shared website (PDF_ONLY), turn photos away before reading anything."""
+    if not PDF_ONLY:
+        return
+    if any(
+        (u.filename or "").lower().endswith(IMAGE_EXTS) or (u.content_type or "").startswith("image/")
+        for u in uploads
+    ):
+        raise HTTPException(415, PHOTOS_OFF_MESSAGE)
 
 
 @app.get("/api/subjects")
@@ -228,6 +247,7 @@ async def upload_paper(
     uploads = [f for f in ([file] if file else []) + (files or []) if f is not None and f.filename]
     if len(uploads) > MAX_PAGES:
         raise HTTPException(413, f"Too many files for one paper (max {MAX_PAGES}).")
+    _refuse_photos(uploads)
 
     filename, pages, ocr_used = "", 0, False
     vocab: set[str] | None = None
@@ -354,6 +374,7 @@ class PagesIn(BaseModel):
 async def read_page(subject_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
     """Read one photo / PDF / text file and return its text without saving anything."""
     subject = _get(db, Subject, subject_id, shallow=True)  # ownership check only
+    _refuse_photos([file])
     data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")

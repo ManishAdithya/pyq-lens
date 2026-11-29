@@ -70,6 +70,13 @@ OCR_THREADS = max(1, int(os.getenv("PYQ_OCR_THREADS", "") or _default_threads))
 _notice = os.getenv("PYQ_HOSTED_NOTICE", "").strip().lower()
 HOSTED_NOTICE = _notice in ("1", "true", "yes") if _notice else ON_RENDER
 
+# Photos take 20-40 s each on the shared website (a fraction of one CPU), so
+# it accepts PDFs (and .txt / pasted text) only. A copy on someone's own
+# computer reads a photo in 5-10 s and keeps accepting them. On by default only
+# on Render; PYQ_PDF_ONLY=1 / 0 overrides.
+_pdf_only = os.getenv("PYQ_PDF_ONLY", "").strip().lower()
+PDF_ONLY = _pdf_only in ("1", "true", "yes") if _pdf_only else ON_RENDER
+
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
 
 # Most files (e.g. phone photos of pages) accepted for a single paper.

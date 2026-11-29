@@ -15,6 +15,23 @@ export function setOcrHelper(url: string | undefined) {
   ocrHelper = (url ?? '').replace(/\/+$/, '')
 }
 
+// The shared website takes PDFs only (photos are too slow there); a copy on
+// someone's own computer takes photos too. Set from /api/health at start-up.
+let photos = true
+
+export function setPhotosAllowed(allowed: boolean | undefined) {
+  photos = allowed !== false
+}
+
+export function photosAllowed(): boolean {
+  return photos
+}
+
+/** File types the upload pickers offer. */
+export function uploadAccept(): string {
+  return photos ? '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt' : '.pdf,.txt'
+}
+
 /** Wake a sleeping helper early (no sign-in needed for /health). */
 export function warmOcrHelper() {
   if (ocrHelper) void fetch(`${ocrHelper}/api/health`, { cache: 'no-store' }).catch(() => undefined)

@@ -10,7 +10,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 def setting(name: str, **env: str) -> str:
     """Value of app.config.<name> in a fresh process with these variables."""
-    drop = ("RENDER", "PYQ_HOSTED_NOTICE", "PYQ_OCR_THREADS")
+    drop = ("RENDER", "PYQ_HOSTED_NOTICE", "PYQ_OCR_THREADS", "PYQ_PDF_ONLY")
     full_env = {k: v for k, v in os.environ.items() if k not in drop}
     full_env.update(DATABASE_URL="", NEON_AUTH_BASE_URL="", NEON_AUTH_JWKS_URL="", **env)
     out = subprocess.run(
@@ -27,6 +27,11 @@ def test_notice_is_off_for_a_local_copy():
 def test_notice_can_be_switched_on_or_off():
     assert setting("HOSTED_NOTICE", PYQ_HOSTED_NOTICE="1") == "True"
     assert setting("HOSTED_NOTICE", PYQ_HOSTED_NOTICE="0") == "False"
+
+
+def test_photos_are_accepted_locally_unless_switched_off():
+    assert setting("PDF_ONLY") == "False"
+    assert setting("PDF_ONLY", PYQ_PDF_ONLY="1") == "True"
 
 
 def test_ocr_uses_the_computers_cores_locally():

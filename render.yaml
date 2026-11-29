@@ -29,6 +29,10 @@ services:
       # free hosting) before using it. Local copies never show this.
       - key: PYQ_HOSTED_NOTICE
         value: "1"
+      # PDFs (and pasted text) only: photos take 20-40 s each here. People who
+      # want photos run PYQ Lens on their own computer (5-10 s each).
+      - key: PYQ_PDF_ONLY
+        value: "1"
       - key: INSTALL_RAPIDOCR
         value: "true"
       # Run text detection at most 1024 px wide: the memory spike comes from

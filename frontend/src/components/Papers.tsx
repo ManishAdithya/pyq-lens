@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, photosAllowed, uploadAccept } from '../api'
+import { LOCAL_GUIDE } from './HostedNotice'
 import type { Paper, Question } from '../types'
 import { hasUnsaved, startBatch, useBatch } from '../batchStore'
 import PhotoBatch from './PhotoBatch'
@@ -59,6 +60,9 @@ export default function Papers({
   const [pasteOpen, setPasteOpen] = useState(false)
   const [openPaper, setOpenPaper] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
+  // The shared website takes PDFs only; photos picked there are listed here.
+  const photos = photosAllowed()
+  const [refused, setRefused] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -87,7 +91,8 @@ export default function Papers({
     const added = Array.from(files).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     const images = added.filter(isImage)
     const others = added.filter((f) => !isImage(f))
-    if (images.length) {
+    setRefused(photos ? [] : images.map((f) => f.name))
+    if (images.length && photos) {
       // Photos go through "read, sort into papers, review". A new pick replaces
       // an unsaved batch (after asking), so the screen never mixes two piles.
       if (
@@ -182,16 +187,28 @@ export default function Papers({
           tabIndex={0}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
         >
-          <strong>Drop PDFs or photos here, or click to choose</strong>
-          <span className="muted small">
-            Photos of several papers at once are fine: they are read and sorted into papers for you to check. PDFs and .txt
-            files too, up to 15 MB each.
-          </span>
+          {photos ? (
+            <>
+              <strong>Drop PDFs or photos here, or click to choose</strong>
+              <span className="muted small">
+                Photos of several papers at once are fine: they are read and sorted into papers for you to check. PDFs and
+                .txt files too, up to 15 MB each.
+              </span>
+            </>
+          ) : (
+            <>
+              <strong>Drop PDFs here, or click to choose</strong>
+              <span className="muted small">
+                One PDF per paper, up to 15 MB each (.txt files work too). Photos aren't accepted on this website because
+                each one takes 20–40 seconds to read here.
+              </span>
+            </>
+          )}
           <input
             ref={inputRef}
             type="file"
             multiple
-            accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt"
+            accept={uploadAccept()}
             hidden
             onChange={(e) => {
               if (e.target.files) addFiles(e.target.files)
@@ -199,6 +216,19 @@ export default function Papers({
             }}
           />
         </div>
+
+        {refused.length > 0 && (
+          <div className="alert warn" role="alert">
+            <strong>
+              {refused.length === 1 ? `${refused[0]} is a photo` : `${refused.length} photos were skipped`}.
+            </strong>{' '}
+            This website takes PDFs only, because each photo takes 20–40 seconds to read here. Save the paper as a PDF, or{' '}
+            <a href={LOCAL_GUIDE} target="_blank" rel="noreferrer">
+              run PYQ Lens on your own computer
+            </a>
+            , where photos take about 5–10 seconds.
+          </div>
+        )}
 
         {batch && (
           <PhotoBatch

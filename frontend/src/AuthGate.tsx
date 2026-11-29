@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createAuthClient } from '@neon/auth'
 import { BetterAuthReactAdapter } from '@neon/auth/react/adapters'
-import { api, setOcrHelper, setTokenProvider } from './api'
+import { api, photosAllowed, setOcrHelper, setPhotosAllowed, setTokenProvider } from './api'
 import App from './App'
 import { closeAllBatches } from './batchStore'
 import HostedNotice, { acceptNotice, noticeAccepted } from './components/HostedNotice'
@@ -55,11 +55,22 @@ function createClient(url: string) {
 
 type AuthClient = ReturnType<typeof createClient>
 
-const FEATURES = [
-  { title: 'Photos or PDFs', text: 'Drop a pile of WhatsApp photos. They are read, turned upright and sorted into papers for you.' },
-  { title: 'Patterns that matter', text: 'Top topics by marks, rising and fading topics, and questions repeated word for word.' },
-  { title: 'Diagrams kept', text: 'State diagrams, circuits and tables stay with their questions.' },
-]
+const PATTERNS = { title: 'Patterns that matter', text: 'Top topics by marks, rising and fading topics, and questions repeated word for word.' }
+
+/** What the sign-in screen promises: the shared website reads PDFs only. */
+function features() {
+  return photosAllowed()
+    ? [
+        { title: 'Photos or PDFs', text: 'Drop a pile of WhatsApp photos. They are read, turned upright and sorted into papers for you.' },
+        PATTERNS,
+        { title: 'Diagrams kept', text: 'State diagrams, circuits and tables stay with their questions.' },
+      ]
+    : [
+        { title: 'Upload PDFs', text: 'Add a few years of question papers as PDFs. Every question is read and grouped by topic.' },
+        PATTERNS,
+        { title: 'Check and correct', text: 'Open any paper to fix how it was split into questions; the analysis updates straight away.' },
+      ]
+}
 
 /** Full-screen layout shared by the sign-in form and the loading states. */
 function AuthLayout({ children }: { children: ReactNode }) {
@@ -77,7 +88,7 @@ function AuthLayout({ children }: { children: ReactNode }) {
             See what your exam <span className="grad-text">keeps asking.</span>
           </h2>
           <ul className="auth-features">
-            {FEATURES.map((f) => (
+            {features().map((f) => (
               <li key={f.title}>
                 <span className="auth-check" aria-hidden="true">
                   ✓
@@ -358,9 +369,10 @@ function Gate() {
     let active = true
     void api
       .health()
-      .then(({ auth_url, ocr_url, hosted_notice }) => {
+      .then(({ auth_url, ocr_url, hosted_notice, photos }) => {
         if (active) {
           setOcrHelper(ocr_url)
+          setPhotosAllowed(photos)
           setSite({ notice: Boolean(hosted_notice) })
           const authClient = auth_url ? createClient(auth_url) : null
           setClient(() => authClient)

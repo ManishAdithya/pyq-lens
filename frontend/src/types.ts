@@ -91,6 +91,7 @@ export interface Health {
   ocr_url?: string
   ocr_only?: boolean
   hosted_notice?: boolean
+  photos?: boolean // false on the shared website: PDFs only
 }
 
 export interface PageRead {

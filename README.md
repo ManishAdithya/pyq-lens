@@ -15,7 +15,7 @@ Live at **https://pyq-lens.onrender.com**. Sign up with an email and password; e
 
 Everything is free and open source. There are no paid APIs and no API keys.
 
-> **Photos are slow on the shared website (20–40 seconds each). On your own computer they take about 5–10 seconds.**
+> **The shared website takes PDFs only: photos took 20–40 seconds each there. To upload photos, run PYQ Lens on your own computer, where they take about 5–10 seconds.**
 >
 > [![Run it on your computer](https://img.shields.io/badge/%F0%9F%92%BB_Run_it_on_your_computer-step--by--step_guide-7c5cff?style=for-the-badge)](#run-it-on-your-computer)
 > [![Let an AI set it up for you](https://img.shields.io/badge/%F0%9F%A4%96_Too_lazy_to_set_up%3F-copy_a_prompt_for_your_AI-22d3ee?style=for-the-badge)](#let-an-ai-set-it-up-for-you)
@@ -245,13 +245,15 @@ Both are in **Singapore** (Render `singapore`, Neon `aws-ap-southeast-1`). Openi
    - `DATABASE_URL`: the Neon connection string
    - `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`: from `.env.local`
    - `OCR_SERVICE_URL`: leave empty unless you set up the [OCR helper](#faster-photo-reading-with-an-ocr-helper)
-5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects. Before using it, everyone ticks a box saying they understand that photos are slow here (PDFs are fine), with a link to the guide for running it locally. A copy on your own computer never shows this box.
+5. Once the service is live, open its `onrender.com` URL. Anyone with the link can create an account; each account sees only its own subjects. It accepts PDFs (and .txt or pasted text) only, because photos are too slow on Render Free. Before using it, everyone ticks a box saying they understand this, with a link to the guide for running it locally, where photos work. A copy on your own computer never shows this box.
 
 Render can't move an existing service to another region. To change regions, disconnect the old Blueprint, delete the old service, and create a new Blueprint.
 
 Pushing to `main` redeploys automatically. Render Free sleeps after 15 minutes without visitors, so the first visit after that takes about a minute.
 
 ### Photo reading on Render Free
+
+The live site turns photos away (`PYQ_PDF_ONLY=1` in `render.yaml`). If you host your own copy and want photos anyway, set `PYQ_PDF_ONLY=0`; this section explains how they fit on Render Free.
 
 Render Free has 512 MB of memory and about 0.1 CPU. The server uses RapidOCR, the same engine as local runs, so photos are turned upright, diagrams are kept, and spacing is read correctly. To fit in 512 MB, `render.yaml` sets three limits:
 
@@ -321,7 +323,8 @@ See [.env.example](.env.example). All settings are optional. The app reads shell
 | `OCR_SERVICE_URL` | unset | URL of the OCR helper. Photos are read there, with Render as the fallback |
 | `PYQ_OCR_ONLY` | off | `1` runs the app as an OCR helper (no database, only `/api/health` and `/api/ocr`) |
 | `PYQ_OCR_THREADS` | `1` on Render, otherwise your CPU cores (up to 8) | CPU threads for OCR; the Modal helper uses `2` |
-| `PYQ_HOSTED_NOTICE` | on for Render, off elsewhere | Shows the slow-photos note on sign-up; people must tick it before using the site |
+| `PYQ_HOSTED_NOTICE` | on for Render, off elsewhere | Shows the PDFs-only note on sign-up; people must tick it before using the site |
+| `PYQ_PDF_ONLY` | on for Render, off elsewhere | Accept PDFs and text only, and turn photos away (they take 20–40 s each on Render Free) |
 | `PYQ_OCR_ALLOW_ANON` | off | `1` lets an OCR helper start without Neon Auth. For local testing only |
 | `MAX_UPLOAD_MB` | 15 | Upload size limit per file |
 | `MAX_PAGES` | 30 | Most files (pages) accepted for one paper |
@@ -347,7 +350,7 @@ The tests cover the question splitter, word-spacing fixes, page grouping, OCR ex
 - Numbering styles understood: `Q1.`, `1.`, `1)`, `(1)`, `1:`, `1/`, `1 Explain…`, parts `a)`/`(i)`. When printed numbers are unreadable (struck through, smudged), questions are found from the layout instead: a question ends at its `[N Marks]` tag and the next sentence starts the next one. Marks given once as `[2+1+2 Marks]` are shared out over the parts.
 - Patterns from fewer than 4 to 5 papers are weak. The app warns you when that's the case.
 - Handwritten papers OCR poorly. Printed or digital papers work best.
-- Without the OCR helper, photos are slow on Render Free (see above).
+- The shared website takes PDFs only. Scanned PDFs still go through OCR there, so they are slow too; PDFs with a text layer are almost instant.
 - Past papers are a guide, not a guarantee. Cover the whole syllabus.
 - Run the server as a single process (plain `uvicorn app.main:app`, as the Docker images do). Analysis results are cached in memory, so with `--workers 2` or more, one worker would not see changes made through another.
 

@@ -1,13 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { api } from '../api'
+import { api, photosAllowed } from '../api'
 import { navigate } from '../App'
 import Icon from '../components/Icon'
 import InstallApp from '../components/InstallApp'
 import { Disclaimer } from '../components/common'
 import type { Subject } from '../types'
 
-const STEPS = [
-  { n: '01', title: 'Upload papers', text: 'Drop in 4–10 years of PDFs. Scans and photos work too, through OCR.' },
+const steps = () => [
+  {
+    n: '01',
+    title: 'Upload papers',
+    text: photosAllowed()
+      ? 'Drop in 4–10 years of PDFs. Scans and photos work too, through OCR.'
+      : 'Drop in 4–10 years of question papers as PDFs.',
+  },
   { n: '02', title: 'Add the syllabus', text: 'Optional. It turns keyword groups into your real topic names.' },
   { n: '03', title: 'See the patterns', text: 'Top topics, rising ones, repeats, and what might be due this year.' },
 ]
@@ -158,7 +164,7 @@ export default function Home({
           <h2>How it works</h2>
         </div>
         <div className="steps">
-          {STEPS.map((s) => (
+          {steps().map((s) => (
             <div key={s.n} className="step">
               <span className="step-n">{s.n}</span>
               <h3>{s.title}</h3>
