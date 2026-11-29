@@ -372,7 +372,8 @@ Don't want to type it? The **Syllabus** tab has a prompt you can copy into an AI
 ## Limits to know about
 
 - Splitting papers into questions is heuristic. Every paper can be opened and corrected in the Papers tab, and the analysis updates immediately.
-- When printed question numbers are unreadable (struck through, smudged), questions are found from the layout instead: a question ends at its `[N Marks]` tag. Marks given once as `[2+1+2 Marks]` are shared out over the parts.
+- When printed question numbers are unreadable (struck through, smudged), questions are found from the layout instead: a question ends at its `[N Marks]` tag. Marks given once as `[2+1+2 Marks]` are shared out over the parts, and marks printed only after the last part (`1 a) b) c) ... [6 Marks]`) count for the whole question, so each part gets its share.
+- Papers laid out as a table (**Qn No. | question | Marks | CO | BT Level**) are read row by row from the Marks column, which also recovers question numbers the photo lost. A line that wasn't read at all can't be recovered, so check those papers in the Papers tab.
 - Patterns from fewer than 4 to 5 papers are weak. The app warns you when that's the case.
 - Handwritten papers read poorly. Printed or digital papers work best.
 - Past papers are a guide, not a guarantee. Cover the whole syllabus.

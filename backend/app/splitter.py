@@ -43,7 +43,8 @@ _MAIN_NUM = re.compile(r"^(\d{1,2})\s*(?:\.(?!\d)|\))\s*(.*)$")
 _MAIN_LOOSE = [
     re.compile(r"^\((\d{1,2})\)\s*([A-Z].*)$"),
     re.compile(r"^(\d{1,2})\s*:\s*([A-Za-z].*)$"),
-    re.compile(r"^(\d{1,2})\s+([A-Z][a-z].*)$"),
+    # "1 Explain ...", and "5 A gas undergoes ..." (a one-letter first word).
+    re.compile(r"^(\d{1,2})\s+([A-Z](?:[a-z]|\s+[a-z]).*)$"),
 ]
 # Grammar productions and formulas: "S -> aA | bB", "A → ε", "δ(q0, a)".
 # A production: a short symbol, then an arrow, at the start of the line
@@ -299,6 +300,10 @@ class _Parser:
         self.sub_label: str | None = None
         self.sub_lines: list[str] = []
         self.sub_marks: float | None = None
+        # Table layout (see _table_lines): marks come from each row's cells.
+        self.table = False
+        self.units = 0  # questions + parts started, to see whether a line began one
+        self.carry: float | None = None  # a row's marks that belong to the next part
 
     # -- emitting
 
@@ -309,7 +314,9 @@ class _Parser:
         text, marks = extract_marks(_FIG_MARKER.sub(" ", joined))
         if figs:
             text = (text + " " + " ".join(f"[[FIG {f}]]" for f in figs)).strip()
-        if marks is None:
+        if marks is None or (self.table and pending_marks is not None):
+            # In a table the Marks column is reliable; a number at the end of
+            # the text there is more likely a stray tick or a value.
             marks = pending_marks
         if len(re.sub(r"[^A-Za-z]", "", _FIG_MARKER.sub("", text))) < 8:
             return
@@ -364,6 +371,19 @@ class _Parser:
             for q, t in zip(parts, last_terms):
                 q.marks = t
             return
+        # "1 a) ... b) ... c) ... [6 Marks]": marks printed only after the last
+        # part are the whole question's, so a) and b) get their share too.
+        # (In a table every part has its own marks cell, so not there.)
+        if (
+            not self.table
+            and len(parts) > 1
+            and parts[-1].marks is not None
+            and all(q.marks is None for q in parts[:-1])
+        ):
+            total = parts[-1].marks
+            for q in parts:
+                q.marks = round(total / len(parts), 2)
+            return
         if any(q.marks is not None for q in parts):
             return
         stem = " ".join(self.stem)
@@ -380,6 +400,7 @@ class _Parser:
 
     def start_main(self, n: int, rest: str) -> None:
         self._flush_main()
+        self.units += 1
         self.main_start = len(self.out)
         self.main_no = n
         self.main_open = True
@@ -390,7 +411,18 @@ class _Parser:
     def start_sub(self, label: str, rest: str) -> None:
         if not self.main_open:
             return
+        if self.table and self.main_no is not None:
+            if self.letter_subs and label == self.sub_label and len(label) == 1:
+                # A second "(b)": the row with the next question's number was
+                # lost, so this part belongs to the next question.
+                self.start_main(self.main_no + 1, "")
+            elif not self.had_subs and label == "b" and len(_stem_words(self.stem)) >= 4:
+                # Parts start at (b): the text before it was part (a), whose
+                # label OCR lost ("4 5" + "work in a cyclic process? ...").
+                self._emit(f"{self.main_no}(a)", self.stem, "", self.stem_marks)
+                self.stem, self.stem_marks, self.had_subs = [], None, True
         self._flush_sub()
+        self.units += 1
         self.had_subs = True
         self.sub_label = label
         self.sub_lines = [rest] if rest else []
@@ -414,7 +446,75 @@ class _Parser:
         elif self.sub_label is None and self.main_no is not None and self.stem_marks is None and 0 < n <= 30:
             self.stem_marks = float(n)
 
+    def _unit_marks(self) -> float | None:
+        return self.sub_marks if self.sub_label is not None else self.stem_marks
+
+    def _unit_lines(self) -> list[str]:
+        return self.sub_lines if self.sub_label is not None else self.stem
+
+    def _main_has_marks(self) -> bool:
+        return (
+            self.stem_marks is not None
+            or self.sub_marks is not None
+            or any(q.marks is not None for q in self.out[self.main_start:])
+        )
+
     def feed(self, line: str) -> None:
+        if not self.table:
+            self._feed(line)
+            return
+        marks = None
+        m = _MARK_RE.search(line)
+        if m:
+            marks = float(m.group(1))
+            line = _MARK_RE.sub("", line).strip()
+        # A row with its own marks that starts a sentence, while the current
+        # question already has its marks: the next question, its number lost.
+        if (
+            marks is not None
+            and re.match(r"^[A-Z][a-z]*(?:\s|$)", line)
+            and not _LABELLED.match(line + " ")
+            and (self.main_no is None or self._main_has_marks())
+        ):
+            line = f"{1 if self.main_no is None else self.main_no + 1}. {line}"
+        elif marks is not None:
+            # "6 A household refrigerator ... 10 CO4 L3": a numbered row with
+            # its own marks starts that question, even when the number isn't the
+            # very next one (the page starts mid-question, or a number was lost).
+            loose = re.match(r"^(\d{1,2})\s+(?=[A-Z(])", line)
+            if loose and self._accept_main(int(loose.group(1)), False):
+                line = f"{loose.group(1)}. {line[loose.end():]}"
+        elif marks is None and self.main_open and self._unit_marks() is None and len(self._unit_lines()) < 3:
+            # The marks cell can land on a row's 2nd or 3rd line instead:
+            # "... U1 = 512 kJ. The processes are as 10". Not after a unit,
+            # where the number is a value ("a pressure of 15 bar").
+            b = _BARE_MARKS.search(line)
+            before = line[: b.start()].split()[-1].lower().strip(",.") if b else ""
+            if b and 0 < int(b.group(1)) <= 40 and before not in _UNITS and not re.search(r"\d", before):
+                marks, line = float(b.group(1)), line[: b.start()].rstrip()
+        units = self.units
+        if line:
+            self._feed(line)
+        if not self.main_open:
+            return
+        if marks is not None:
+            if self.sub_label is not None:
+                if self.sub_marks is None:
+                    self.sub_marks, self.carry = marks, None
+                else:
+                    self.carry = marks  # "on a beam. 10 L3": part (b)'s row, read onto (a)'s line
+            elif self.stem_marks is None:
+                self.stem_marks, self.carry = marks, None
+            else:
+                self.carry = marks
+        elif self.units != units and self.carry is not None:
+            if self.sub_label is not None and self.sub_marks is None:
+                self.sub_marks = self.carry
+            elif self.sub_label is None and self.stem_marks is None:
+                self.stem_marks = self.carry
+            self.carry = None
+
+    def _feed(self, line: str) -> None:
         if _is_noise(line) and _END_WORDS.match(line):
             line = END_MARK
         if line == END_MARK:
@@ -540,11 +640,88 @@ class _Parser:
         return self.out
 
 
-def _parse(lines: list[str]) -> list[ParsedQuestion]:
+def _stem_words(stem: list[str]) -> list[str]:
+    return re.findall(r"[A-Za-z]{3,}", _FIG_MARKER.sub(" ", " ".join(stem)))
+
+
+def _parse(lines: list[str], table: bool = False) -> list[ParsedQuestion]:
     parser = _Parser()
+    parser.table = table
     for line in lines:
         parser.feed(line)
     return parser.finish()
+
+
+# ------------------------------------------------- papers laid out as a table
+#
+# Some papers are a ruled table: | Qn No. | question | Marks | CO | BT Level |.
+# OCR reads each row's right-hand cells onto the end of the question's FIRST
+# line ("The 120-N force is applied ... to one end of the 12 CO1 L3"), not the
+# end of the question; the thin number in the "Qn No." column is often missed
+# or misread ("I" for 1). Here the marks cells mark where each row - each
+# question or part - starts.
+
+_TABLE_TAG = re.compile(
+    r"(?:^|\s)(?:(\d{1,2})\s+)?"
+    r"(C[O0o]\s?-?\d{1,2}(?:\s+(?:BTL|BL|L)\s?\.?\s?[1-6])?|(?:BTL|BL|L)\s?\.?\s?[1-6])\s*$"
+)
+_MARK = "{{M:%s}}"
+_MARK_RE = re.compile(r"\s*\{\{M:(\d{1,2}(?:\.\d)?)\}\}")
+_LABELLED = re.compile(r"^(?:Q?\d{1,2}\s*(?:[\.\)]\s*)?(?:\(?[a-h]\))?|\(?[a-h]\)|\(?(?:i{1,3}|iv|v|vi{1,3}|ix|x)\))\s")
+_BARE_MARKS = re.compile(r"(?<=[A-Za-z,\.\):?])\s+(\d{1,2})$")
+_TICK = re.compile(r"^[A-Za-z]{1,2}$")
+# Units after which a number is a value, not a marks cell.
+_UNITS = {
+    "bar", "atm", "pa", "kpa", "mpa", "kg", "g", "kj", "j", "kw", "w", "mm", "cm", "m", "km", "s", "min",
+    "n", "kn", "k", "c", "rpm", "hz", "v", "a", "of", "to", "=", "x", "and", "is", "at", "by", "from",
+}  # handwritten ticks in the number column: "NS", "Y", "V"
+
+
+def _table_tag(line: str) -> tuple[str, float | None, bool]:
+    """Split a row's trailing cells off a line: (line, marks or None, had cells)."""
+    m = _TABLE_TAG.search(line)
+    if m:
+        marks = float(m.group(1)) if m.group(1) and 0 < int(m.group(1)) <= 40 else None
+        return line[: m.start()].rstrip(), marks, True
+    return line, None, False
+
+
+def _is_table_layout(lines: list[str]) -> bool:
+    fixed = [re.sub(r"(C[O0o]\s?\d{1,2})\s+1([1-6])\s*$", r"\1 L\2", ln) for ln in lines]
+    rows = sum(1 for ln in fixed if _table_tag(ln)[1] is not None)
+    bracketed = any(_HAS_MARKS.search(ln) for ln in lines)
+    return rows >= 2 or (rows >= 1 and not bracketed)
+
+
+def _table_lines(lines: list[str]) -> list[str]:
+    """Rewrite a table paper's lines: marks cells become {{M:n}} markers the
+    parser reads, and the OCR slips this layout causes are repaired."""
+    out = []
+    for line in lines:
+        if _TICK.match(line):
+            continue
+        # OCR slips: "CO4 13" (L3), "(bA heat" ((b) A heat), "5 a Explain" (5 (a)),
+        # "I An electric" (1 An: a lone I/l/| where the question number was).
+        line = re.sub(r"(C[O0o]\s?\d{1,2})\s+1([1-6])\s*$", r"\1 L\2", line)
+        line = re.sub(r"^\(([a-h])(?=[A-Z])", r"(\1) ", line)
+        line = re.sub(r"^(\d{1,2})\s+([a-h])\s+(?=[A-Z])", r"\1 (\2) ", line)
+        line = re.sub(r"^[Il|]\s+(?=[A-Z][a-z]*\s)", "1 ", line)
+        # "4 5": the number cell and the marks cell of a row whose text was lost.
+        m = re.match(r"^(\d{1,2})\s+(\d{1,2})$", line)
+        if m:
+            out.append(f"{m.group(1)}. {_MARK % m.group(2)}")
+            continue
+        line, marks, had = _table_tag(line)
+        if marks is None and not had and _LABELLED.match(line):
+            # A row's first line can end in its marks alone: "(b) ... varying load, 10".
+            b = _BARE_MARKS.search(line)
+            if b and 0 < int(b.group(1)) <= 40:
+                line, marks = line[: b.start()].rstrip(), float(b.group(1))
+        if marks is not None:
+            line = f"{line} {_MARK % (int(marks) if marks == int(marks) else marks)}"
+        if line.strip():
+            out.append(line)
+    return out
 
 
 def _mains(qs: list[ParsedQuestion]) -> set[str]:
@@ -559,6 +736,10 @@ def split_questions(text: str, infer: bool = True) -> list[ParsedQuestion]:
     reading is used only when it finds clearly more questions.
     """
     lines = _clean_lines(text)
+    if _is_table_layout(lines):
+        # Rows are found from the marks column; the marks-tag fallback below
+        # assumes tags *end* questions, which isn't true here.
+        return _parse(_table_lines(lines), table=True)
     numbered = _parse(lines)
     if not infer:
         return numbered
