@@ -18,7 +18,7 @@
   --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --display: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
-  --wrap: 1200px;
+  --wrap: 1080px;
   color-scheme: dark;
 }
 
@@ -325,7 +325,7 @@ code {
 }
 .hero h1 {
   margin-top: 22px;
-  font-size: clamp(48px, 8.4vw, 112px);
+  font-size: clamp(48px, 8vw, 100px);
   font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 0.98;
@@ -438,18 +438,22 @@ code {
 .float b.due {
   color: #fbbf24;
 }
+/* Labels sit on the frame's edges, over empty space: the left one over the
+   bare lower sidebar, the right one on the browser bar, the bottom one
+   under the (cut-off) Disk scheduling row it describes. None covers the
+   app's content. */
 .f1 {
-  left: -28px;
-  top: 22%;
+  left: -36px;
+  bottom: 16%;
 }
 .f2 {
-  right: -30px;
-  top: 12%;
+  right: 40px;
+  top: -30px;
   animation-delay: -2s;
 }
 .f3 {
-  right: 6%;
-  bottom: 8%;
+  left: 45%;
+  bottom: -38px;
   animation-delay: -4s;
 }
 @keyframes bob {
