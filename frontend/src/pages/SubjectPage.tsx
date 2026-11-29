@@ -148,7 +148,7 @@ export default function SubjectPage({
           {current.id === 'overview' && <Overview analysis={analysis} subjectId={subjectId} />}
           {current.id === 'topics' && <Topics analysis={analysis} />}
           {current.id === 'repeats' && <Repeats analysis={analysis} />}
-          {current.id === 'papers' && <Papers subjectId={subjectId} onChange={afterChange} incoming={incoming} onIncomingTaken={() => setIncoming(null)} />}
+          {current.id === 'papers' && <Papers subjectId={subjectId} onChange={afterChange} incoming={incoming} onIncomingTaken={() => setIncoming(null)} hasSyllabus={subject.syllabus.trim() !== ''} />}
           {current.id === 'syllabus' && <Syllabus subject={subject} mode={analysis.mode} onSaved={afterChange} />}
         </>
       )}

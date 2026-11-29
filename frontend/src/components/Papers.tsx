@@ -39,9 +39,12 @@ export default function Papers({
   onChange,
   incoming,
   onIncomingTaken,
+  hasSyllabus = true,
 }: {
   subjectId: number
   onChange: () => Promise<void>
+  // No syllabus yet: suggest adding one, since it decides how good the topics are.
+  hasSyllabus?: boolean
   // Files picked with the "Upload papers" button in the page header.
   incoming?: { id: number; files: File[] } | null
   // Called once those files are in the list, so the page forgets them and
@@ -154,6 +157,14 @@ export default function Papers({
 
       <section className="card stack">
         <h2>Add papers</h2>
+        {!hasSyllabus && (
+          <div className="alert info syllabus-tip" role="note">
+            <span>
+              <strong>Tip:</strong> set the syllabus in the Syllabus section to make the topics and results more accurate.
+            </span>
+            <a href={`#/s/${subjectId}/syllabus`}>Add the syllabus →</a>
+          </div>
+        )}
         <div
           className={dragging ? 'dropzone over' : 'dropzone'}
           onDragOver={(e) => {
