@@ -6,19 +6,26 @@
 # month uses ~744 of Render's 750 free hours.
 #
 # GitHub runs scheduled jobs on a best-effort basis (sometimes late), so the
-# odd wake-up can still happen. It also pauses schedules in a repo with no
-# commits for 60 days; re-enable this workflow in the Actions tab if so.
+# odd wake-up can still happen.
+#
+# GitHub also switches off scheduled workflows in a public repo after 60 days
+# without activity. Once a month the "stay-enabled" job re-enables this
+# workflow through the API, which resets that counter without making a commit
+# (so no history noise and no Render redeploy). If GitHub ever does switch it
+# off anyway, re-enable it in the Actions tab.
 name: Keep the site awake
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/10 * * * *' # ping the site
+    - cron: '17 3 1 * *' # 03:17 UTC on the 1st of each month: stay enabled
   workflow_dispatch: # "Run workflow" button in the Actions tab
 
 permissions: {}
 
 jobs:
   ping:
+    if: github.event.schedule != '17 3 1 * *'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,3 +35,18 @@ jobs:
           curl --fail --silent --show-error --max-time 120 \
             --retry 3 --retry-delay 10 --retry-all-errors \
             https://pyq-lens.onrender.com/api/health
+
+  stay-enabled:
+    if: github.event.schedule == '17 3 1 * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # only to re-enable this workflow
+    steps:
+      - name: Re-enable this workflow (resets GitHub's 60-day inactivity counter)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PUT \
+            "repos/${{ github.repository }}/actions/workflows/keep-awake.yml/enable"
+          echo "Re-enabled $(date -u +%F)"
