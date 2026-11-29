@@ -416,11 +416,53 @@ def _ocr_image_with_figures_unlocked(image) -> tuple[str, list]:
     return unicodedata.normalize("NFKC", text), figures
 
 
+def _page_photo(page: "fitz.Page"):
+    """The photo itself, when a page is just one image filling it (what phone
+    "image to PDF" apps make). Reading it directly keeps its own resolution
+    and uses no more memory than uploading the photo. None otherwise."""
+    from PIL import Image
+
+    try:
+        images = page.get_images(full=True)
+        if len(images) != 1:
+            return None
+        xref = images[0][0]
+        rects = page.get_image_rects(xref)
+        area = page.rect.width * page.rect.height
+        if not rects or rects[0].width * rects[0].height < 0.85 * area:
+            return None
+        raw = page.parent.extract_image(xref)
+        image = Image.open(io.BytesIO(raw["image"]))
+        # A 12 MP camera photo is shrunk to _MAX_SIDE for OCR anyway; JPEGs can
+        # be decoded straight at (about) that size, which saves ~100 MB.
+        image.draft("RGB", (_MAX_SIDE, _MAX_SIDE))
+        image.load()
+        if max(image.size) > _MAX_SIDE:
+            image.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.LANCZOS)
+        if image.mode not in ("RGB", "L"):
+            image = image.convert("RGB")
+        return image
+    except Exception:  # unusual encodings (JBIG2, masks ...): draw the page instead
+        return None
+
+
 def _ocr_page(page: "fitz.Page") -> str:
     from PIL import Image
 
-    pix = page.get_pixmap(dpi=250)
+    photo = _page_photo(page)
+    if photo is not None:
+        return _ocr_image(photo)
+
+    # 250 dpi reads an A4 scan well, but phone "image to PDF" apps make one
+    # point per photo pixel, so a 1200x1600 WhatsApp photo is a 1200x1600 pt
+    # page: at 250 dpi that is 4167x5556 px and peaks near 570 MB, which
+    # crashes a 512 MB server (a camera photo: ~2.8 GB). OCR shrinks images to
+    # _MAX_SIDE anyway, so never draw the page larger than that.
+    longest = max(page.rect.width, page.rect.height) or 1
+    zoom = min(250 / 72, _MAX_SIDE / longest)
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     image = Image.frombytes("RGB" if pix.n >= 3 else "L", (pix.width, pix.height), pix.samples)
+    del pix  # the image holds its own copy of the pixels
     return _ocr_image(image)
 
 
