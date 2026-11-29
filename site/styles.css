@@ -1140,6 +1140,20 @@ code {
   }
 }
 @media (max-width: 900px) {
+  /* One card per row: frame each screenshot fully inside its card instead of
+     letting it run off the right edge (that only reads well on wide cards). */
+  .shot,
+  .c-study .shot,
+  .shot.wide,
+  .c-units .shot.wide {
+    margin: 4px 20px 20px;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+  }
+  .card-text,
+  .c-units .card-text {
+    padding: 24px 20px 16px;
+  }
   .nav-links {
     position: fixed;
     top: 70px;
