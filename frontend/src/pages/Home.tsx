@@ -51,7 +51,7 @@ export default function Home({
         <div className="hero-glow" aria-hidden="true" />
         <span className="kicker">Previous year question analysis</span>
         <h1>
-          Predict what your exam <span className="grad-text">might ask.</span>
+          See what your exam <span className="grad-text">keeps asking.</span>
         </h1>
         <p>
           PYQ Lens reads every question from past papers, groups them by topic, and shows what comes up most, what is rising,

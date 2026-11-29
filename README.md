@@ -349,6 +349,7 @@ The tests cover the question splitter, word-spacing fixes, page grouping, OCR ex
 - Handwritten papers OCR poorly. Printed or digital papers work best.
 - Without the OCR helper, photos are slow on Render Free (see above).
 - Past papers are a guide, not a guarantee. Cover the whole syllabus.
+- Run the server as a single process (plain `uvicorn app.main:app`, as the Docker images do). Analysis results are cached in memory, so with `--workers 2` or more, one worker would not see changes made through another.
 
 ## Project layout
 

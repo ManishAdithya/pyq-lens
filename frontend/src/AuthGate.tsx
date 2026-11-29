@@ -74,7 +74,7 @@ function AuthLayout({ children }: { children: ReactNode }) {
         <div className="auth-pitch">
           <span className="kicker">Previous year question analysis</span>
           <h2>
-            Predict what your exam <span className="grad-text">might ask.</span>
+            See what your exam <span className="grad-text">keeps asking.</span>
           </h2>
           <ul className="auth-features">
             {FEATURES.map((f) => (
