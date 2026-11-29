@@ -1544,3 +1544,7 @@ code {
 .phone-steps code {
   white-space: nowrap;
 }
+/* Room for "Set it up in about 10 minutes," on one line. */
+#setup .head {
+  max-width: 980px;
+}
