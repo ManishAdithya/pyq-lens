@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PYQ Lens: see what your exam keeps asking</title>
+    <meta
+      name="description"
+      content="Free, open-source app that reads previous year question papers (PDFs or phone photos), groups every question by topic, and shows what comes up most, what's rising, what repeats and what might be due. Runs on your own computer."
+    />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PYQ Lens: see what your exam keeps asking" />
+    <meta
+      property="og:description"
+      content="Drop in past papers as PDFs or phone photos. PYQ Lens finds the topics, trends and repeated questions. Free, open source, runs on your computer."
+    />
+    <meta property="og:image" content="/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/main.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <!-- ============================================================ nav -->
+    <header class="nav" id="nav">
+      <div class="nav-inner">
+        <a class="brand" href="#top" aria-label="PYQ Lens home">
+          <img src="/favicon.svg" alt="" width="30" height="30" />
+          <span>PYQ Lens</span>
+        </a>
+        <nav class="nav-links" id="nav-links" aria-label="Sections">
+          <a href="#demo">Demo</a>
+          <a href="#features">Features</a>
+          <a href="#how">How it works</a>
+          <a href="#setup">Setup</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <div class="nav-cta">
+          <a class="btn ghost sm" href="https://github.com/ManishAdithya/pyq-lens" target="_blank" rel="noreferrer">
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+            GitHub
+          </a>
+          <a class="btn primary sm" href="#setup">Get it free</a>
+          <button class="menu" id="menu" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- =========================================================== hero -->
+      <section class="hero" id="top">
+        <div class="hero-bg" aria-hidden="true">
+          <div class="grid-lines"></div>
+          <div class="orb orb-a"></div>
+          <div class="orb orb-b"></div>
+        </div>
+        <div class="wrap hero-copy">
+          <p class="eyebrow reveal"><span class="dot"></span>Free · Open source · Runs on your computer</p>
+          <h1 class="reveal">
+            See what your exam<br />
+            <span class="grad">keeps asking.</span>
+          </h1>
+          <p class="lede reveal">
+            Drop in previous year question papers, as PDFs or phone photos. PYQ Lens reads every question, groups them by
+            topic, and shows what comes up most, what&rsquo;s rising, what repeats word for word and what might be due.
+          </p>
+          <div class="hero-ctas reveal">
+            <a class="btn primary lg" href="#setup">
+              Set it up free
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="btn ghost lg" href="#demo">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+              Watch the demo
+            </a>
+          </div>
+          <ul class="trust reveal">
+            <li>No account</li>
+            <li>No API keys</li>
+            <li>Your papers never leave your laptop</li>
+          </ul>
+        </div>
+
+        <div class="wrap hero-visual reveal" id="hero-visual">
+          <div class="frame tilt" id="tilt">
+            <div class="frame-bar"><i></i><i></i><i></i><span>localhost:8000</span></div>
+            <img
+              src="/assets/app-overview.webp"
+              width="2400"
+              height="1500"
+              alt="PYQ Lens overview for an Operating Systems subject: 6 papers, 71 questions, topics ranked by how often they are asked, rising and due topics, and kinds of questions"
+              fetchpriority="high"
+            />
+          </div>
+          <div class="float f1" aria-hidden="true"><b>Deadlocks</b><span>asked in 6 of 6 papers</span></div>
+          <div class="float f2" aria-hidden="true"><b class="up">▲ Virtualization</b><span>rising in recent papers</span></div>
+          <div class="float f3" aria-hidden="true"><b class="due">● Disk scheduling</b><span>might be due this year</span></div>
+        </div>
+      </section>
+
+      <!-- ========================================================= stats -->
+      <section class="stats" aria-label="At a glance">
+        <div class="wrap stats-grid">
+          <div class="stat reveal"><b>~1<small>s</small></b><span>per page of a digital PDF</span></div>
+          <div class="stat reveal"><b>5–10<small>s</small></b><span>per phone photo or scan</span></div>
+          <div class="stat reveal"><b>0</b><span>accounts, logins or API keys</span></div>
+          <div class="stat reveal"><b>100<small>%</small></b><span>on your own computer</span></div>
+        </div>
+      </section>
+
+      <!-- ========================================================== demo -->
+      <section class="section" id="demo">
+        <div class="wrap">
+          <div class="head reveal">
+            <p class="kicker">See it in action</p>
+            <h2>From a pile of papers<br />to a study plan.</h2>
+            <p>
+              Create a subject, drop in PDFs and phone photos (one tilted, one taken sideways), paste the syllabus, and
+              read the patterns. Shown at 2× speed.
+            </p>
+          </div>
+          <figure class="demo reveal">
+            <div class="frame">
+              <div class="frame-bar"><i></i><i></i><i></i><span>PYQ Lens · demo</span></div>
+              <img
+                src="/assets/demo.gif"
+                width="760"
+                height="428"
+                loading="lazy"
+                decoding="async"
+                alt="Demo: creating an Operating Systems subject, uploading four PDFs, dropping two phone photos that are turned upright and sorted into papers, pasting the syllabus, then the Overview, Topics and Repeated questions tabs"
+              />
+            </div>
+            <figcaption>
+              <a href="https://github.com/ManishAdithya/pyq-lens/blob/main/demo/pyq-lens-demo.mp4" target="_blank" rel="noreferrer"
+                >Watch the full video in 1080p ↗</a
+              >
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- ====================================================== features -->
+      <section class="section" id="features">
+        <div class="wrap">
+          <div class="head reveal">
+            <p class="kicker">What you get</p>
+            <h2>Everything worth knowing<br />before the exam.</h2>
+            <p>Every subject gets an Overview, Topics, Repeated questions, Papers and Syllabus tab.</p>
+          </div>
+
+          <div class="bento">
+            <article class="card c-study reveal">
+              <div class="card-text">
+                <span class="tag">Overview</span>
+                <h3>Study these first</h3>
+                <p>Topics ranked by how many papers ask them, the marks they carry and how recently they were asked.</p>
+              </div>
+              <div class="shot"><img src="/assets/study-first.webp" width="1200" height="1434" loading="lazy" alt="Study these first: Deadlocks, Page replacement and CPU scheduling, each asked in every paper" /></div>
+            </article>
+
+            <article class="card c-rising reveal">
+              <div class="card-text">
+                <span class="tag">Overview</span>
+                <h3>Rising and due</h3>
+                <p>Topics asked more often lately, and ones usually asked but missing from the latest paper.</p>
+              </div>
+              <div class="shot"><img src="/assets/rising-due.webp" width="718" height="616" loading="lazy" alt="Rising and due: Virtualization rising, Disk scheduling might be due" /></div>
+            </article>
+
+            <article class="card c-kinds reveal">
+              <div class="card-text">
+                <span class="tag">Overview</span>
+                <h3>Kinds of questions</h3>
+                <p>Definitions, theory, numericals, derivations, diagrams: know how you&rsquo;ll be tested.</p>
+              </div>
+              <div class="shot"><img src="/assets/kinds.webp" width="718" height="474" loading="lazy" alt="Kinds of questions donut chart: 42% definition, 27% theory, 17% numerical" /></div>
+            </article>
+
+            <article class="card c-heat reveal">
+              <div class="card-text">
+                <span class="tag">Topics</span>
+                <h3>Year-by-year heatmap</h3>
+                <p>Marks per topic in every paper. Gaps and streaks jump out.</p>
+              </div>
+              <div class="shot"><img src="/assets/heatmap.webp" width="1200" height="821" loading="lazy" alt="Heatmap of marks per topic for each paper from May 2019 to May 2024" /></div>
+            </article>
+
+            <article class="card c-repeat reveal">
+              <div class="card-text">
+                <span class="tag">Repeated questions</span>
+                <h3>The same question, again and again</h3>
+                <p>Questions asked almost word for word in different years: the easiest marks to prepare for.</p>
+              </div>
+              <div class="shot"><img src="/assets/repeats.webp" width="1600" height="788" loading="lazy" alt="Repeated questions grouped with the years they were asked" /></div>
+            </article>
+
+
+            <article class="card c-units reveal">
+              <div class="card-text">
+                <span class="tag">Overview</span>
+                <h3>Marks by unit</h3>
+                <p>Where the marks actually come from, unit by unit, straight from your syllabus.</p>
+              </div>
+              <div class="shot wide"><img src="/assets/marks-by-unit.webp" width="1600" height="387" loading="lazy" alt="Marks by unit bar chart" /></div>
+            </article>
+          </div>
+
+          <div class="mini-grid">
+            <div class="mini reveal">
+              <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></div>
+              <h4>A pile of photos? Fine.</h4>
+              <p>Tilted, sideways, out of order, from several papers. They&rsquo;re turned upright and sorted into papers by their exam headers.</p>
+            </div>
+            <div class="mini reveal">
+              <div class="ico"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 15l5-5 4 4 3-3 6 6"/></svg></div>
+              <h4>Diagrams kept</h4>
+              <p>State diagrams, circuits and tables are cut out of the page and stay with their questions.</p>
+            </div>
+            <div class="mini reveal">
+              <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></div>
+              <h4>Fix anything</h4>
+              <p>Open any paper, edit a question or its marks, and every chart updates instantly.</p>
+            </div>
+            <div class="mini reveal">
+              <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div>
+              <h4>Install it like an app</h4>
+              <p>Add PYQ Lens to your Start menu, dock or home screen. It opens in its own window.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================== how it works -->
+      <section class="section" id="how">
+        <div class="wrap">
+          <div class="head reveal">
+            <p class="kicker">How it works</p>
+            <h2>Four steps, all on your laptop.</h2>
+          </div>
+          <ol class="steps">
+            <li class="step reveal">
+              <span class="num">01</span>
+              <h3>Upload</h3>
+              <p>Digital PDFs, scanned PDFs, phone photos or pasted text. As many years as you have.</p>
+            </li>
+            <li class="step reveal">
+              <span class="num">02</span>
+              <h3>Read &amp; split</h3>
+              <p>Text is read (with OCR for photos), pages are turned upright, and each paper is split into numbered questions with marks.</p>
+            </li>
+            <li class="step reveal">
+              <span class="num">03</span>
+              <h3>Match to topics</h3>
+              <p>Every question is matched to the closest topic in your syllabus, or grouped by shared wording if you skip it.</p>
+            </li>
+            <li class="step reveal">
+              <span class="num">04</span>
+              <h3>See the patterns</h3>
+              <p>Frequency, marks share, trends, due topics, repeats and question types, updated with every paper you add.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ===================================================== why local -->
+      <section class="section local" aria-labelledby="local-h">
+        <div class="wrap local-grid">
+          <div class="reveal">
+            <p class="kicker">Why it runs locally</p>
+            <h2 id="local-h">Your laptop is faster than a free server.</h2>
+            <p class="muted-lg">
+              PYQ Lens used to be a shared website. On a free server, every photo took 20&ndash;40&nbsp;seconds to read. On
+              your own computer, the same page takes a few seconds, and nothing gets uploaded anywhere.
+            </p>
+          </div>
+          <ul class="perks">
+            <li class="reveal"><b>Fast</b><span>Reads photos on all your CPU cores: 5–10 seconds a page instead of 20–40.</span></li>
+            <li class="reveal"><b>Private</b><span>Your papers stay on your computer, in one small file you can back up.</span></li>
+            <li class="reveal"><b>Free, for good</b><span>No servers, no subscriptions, no API keys. Open source on GitHub.</span></li>
+            <li class="reveal"><b>Works offline</b><span>Once it&rsquo;s set up, it doesn&rsquo;t need the internet to read papers.</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ========================================================= setup -->
+      <section class="section" id="setup">
+        <div class="wrap">
+          <div class="head reveal">
+            <p class="kicker">Get started</p>
+            <h2>Set it up in about 10 minutes.</h2>
+            <p>Pick a way. Both take you to the exact steps in the guide on GitHub.</p>
+          </div>
+
+          <div class="setup">
+            <article class="box reveal">
+              <div class="box-top">
+                <div class="box-ico"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div>
+                <div>
+                  <h3>Set it up yourself</h3>
+                  <p>Six copy-paste commands. Step-by-step guides for Windows, macOS and Linux, with fixes for common problems.</p>
+                </div>
+              </div>
+              <div class="term" aria-label="The six setup commands for Windows">
+                <div class="term-bar"><i></i><i></i><i></i><span>PowerShell</span></div>
+                <pre><code><span class="c"># 1. download</span>
+<span class="p">&gt;</span> git clone https://github.com/ManishAdithya/pyq-lens.git
+<span class="p">&gt;</span> cd pyq-lens
+<span class="c"># 2. install</span>
+<span class="p">&gt;</span> python -m venv backend\.venv
+<span class="p">&gt;</span> backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt
+<span class="p">&gt;</span> cd frontend; npm install; npm run build; cd ..
+<span class="c"># 3. start, then open localhost:8000</span>
+<span class="p">&gt;</span> backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000</code></pre>
+              </div>
+              <ul class="needs" aria-label="What you need">
+                <li>Git</li>
+                <li>Python 3.11 / 3.12</li>
+                <li>Node.js 22</li>
+                <li>4 GB RAM</li>
+              </ul>
+              <div class="box-actions">
+                <a class="btn ghost lg" href="https://github.com/ManishAdithya/pyq-lens#step-by-step-windows" target="_blank" rel="noreferrer">
+                  Open the setup guide ↗
+                </a>
+                <a class="link" href="https://github.com/ManishAdithya/pyq-lens#step-by-step-macos-and-linux" target="_blank" rel="noreferrer">macOS / Linux ↗</a>
+              </div>
+            </article>
+
+            <article class="box ai reveal">
+              <span class="ribbon">Easiest</span>
+              <div class="box-top">
+                <div class="box-ico"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg></div>
+                <div>
+                  <h3>Let an AI do it</h3>
+                  <p>
+                    Copy one prompt into ChatGPT, Claude or Gemini and it walks you through every step. With an AI that can use
+                    your computer (Claude Code, Cursor), just paste it and watch it set up on your desktop.
+                  </p>
+                </div>
+              </div>
+              <div class="chat" id="chat" aria-label="Example conversation">
+                <div class="bubble you">Help me run PYQ Lens on my own computer. Guide me one step at a time…</div>
+                <div class="bubble bot" id="bot"><span class="typing"><i></i><i></i><i></i></span></div>
+              </div>
+              <div class="box-actions">
+                <a class="btn primary lg" href="https://github.com/ManishAdithya/pyq-lens#let-an-ai-set-it-up-for-you" target="_blank" rel="noreferrer">
+                  Get the prompt on GitHub ↗
+                </a>
+                <button class="btn ghost lg" id="copy" type="button">
+                  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                  <span>Copy prompt</span>
+                </button>
+              </div>
+            </article>
+          </div>
+          <p class="after reveal">
+            After setup, start it any time with one command and open <code>http://localhost:8000</code>. No sign-in.
+          </p>
+        </div>
+      </section>
+
+      <!-- =========================================================== faq -->
+      <section class="section" id="faq">
+        <div class="wrap faq-wrap">
+          <div class="head reveal">
+            <p class="kicker">FAQ</p>
+            <h2>Questions, answered.</h2>
+          </div>
+          <div class="faq">
+            <details class="reveal">
+              <summary>Is it really free?</summary>
+              <p>Yes. PYQ Lens is open source, uses no paid APIs, and there&rsquo;s nothing to subscribe to.</p>
+            </details>
+            <details class="reveal">
+              <summary>Why isn&rsquo;t there a website I can just use?</summary>
+              <p>
+                A free server gets about a tenth of one CPU, so every photo took 20&ndash;40 seconds and large scans could
+                crash it. Your own computer reads the same page in a few seconds, and your papers stay private.
+              </p>
+            </details>
+            <details class="reveal">
+              <summary>What do I need?</summary>
+              <p>
+                Windows, macOS or Linux with 4&nbsp;GB of RAM and about 1&nbsp;GB of free space, plus Git, Python 3.11 or 3.12
+                and Node.js 22. Not sure how to install them? The AI prompt walks you through it.
+              </p>
+            </details>
+            <details class="reveal">
+              <summary>Where are my papers stored?</summary>
+              <p>
+                In one file on your computer, <code>backend/data/pyqlens.db</code>. Only the text read from each paper and any
+                cut-out diagrams are kept, not the PDFs or photos, so even 2,000 papers take well under 100&nbsp;MB.
+              </p>
+            </details>
+            <details class="reveal">
+              <summary>Can I use it on my phone?</summary>
+              <p>
+                Yes, while it runs on your laptop: start it with <code>--host 0.0.0.0</code> and open your laptop&rsquo;s
+                address on a phone on the same Wi-Fi. The guide on GitHub shows how.
+              </p>
+            </details>
+            <details class="reveal">
+              <summary>Does it work with handwritten papers?</summary>
+              <p>Poorly. Printed or digital papers work best. You can always open a paper and correct its questions.</p>
+            </details>
+            <details class="reveal">
+              <summary>Is it a prediction of my exam?</summary>
+              <p>
+                No. These are patterns from past papers, not predictions. Use them to prioritise revision after you&rsquo;ve
+                covered the whole syllabus.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================== final CTA -->
+      <section class="final">
+        <div class="wrap final-inner reveal">
+          <h2>Your next exam has a pattern.<br /><span class="grad">Go find it.</span></h2>
+          <div class="hero-ctas">
+            <a class="btn primary lg" href="#setup">Set it up free</a>
+            <a class="btn ghost lg" href="https://github.com/ManishAdithya/pyq-lens" target="_blank" rel="noreferrer">Star it on GitHub ↗</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <a class="brand" href="#top"><img src="/favicon.svg" alt="" width="24" height="24" /><span>PYQ Lens</span></a>
+        <p>Free &amp; open source. Patterns from past papers are a guide, not a guarantee.</p>
+        <nav aria-label="Footer">
+          <a href="https://github.com/ManishAdithya/pyq-lens" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/ManishAdithya/pyq-lens#set-it-up-on-your-computer" target="_blank" rel="noreferrer">Setup guide</a>
+          <a href="https://github.com/ManishAdithya/pyq-lens/issues" target="_blank" rel="noreferrer">Report a problem</a>
+        </nav>
+      </div>
+    </footer>
+
+    <!-- The exact prompt from the README's "Let an AI set it up for you". -->
+    <template id="prompt">Help me run PYQ Lens on my own computer. It's a free, open-source app that
+reads previous-year exam papers and runs locally (there is no website).
+The code is at https://github.com/ManishAdithya/pyq-lens and the setup
+guide is in the "Set it up on your computer" section of its README.
+
+Please guide me step by step. I'm not very technical, so:
+- First ask which operating system I use (Windows, macOS or Linux).
+- Give me ONE step or command at a time, tell me where to type it, and wait
+  for me to paste back what happened before moving on.
+- Before installing anything, check whether I already have it
+  (for example "git --version", "python --version", "node --version").
+
+Steps (Windows, in PowerShell):
+1. Install Git, Python 3.11 or 3.12 (tick "Add python.exe to PATH") and
+   Node.js 22 LTS, if missing.
+2. git clone https://github.com/ManishAdithya/pyq-lens.git, then cd pyq-lens
+3. python -m venv backend\.venv
+4. backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt
+5. cd frontend; npm install; npm run build; cd ..
+6. backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000
+7. Open http://localhost:8000 (no sign-in needed).
+On macOS or Linux, use python3 in step 3 and backend/.venv/bin/ instead of
+backend\.venv\Scripts\ in steps 4 and 6.
+
+If you can run commands on my computer yourself, do the steps for me and
+tell me what you did. If a step fails, explain the error in plain words and
+fix it. At the end, tell me the single command I need to start it again
+next time, and how to stop it.</template>
+  </body>
+</html>

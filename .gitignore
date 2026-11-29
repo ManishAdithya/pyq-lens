@@ -20,3 +20,8 @@ samples/*.pdf
 # Your own paper photos / PDFs used for testing: never commit them
 Photos/
 .neon
+
+# Landing page build output and Vercel link
+site/dist/
+site/.vercel/
+.vercel/
