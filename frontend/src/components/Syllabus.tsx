@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api } from '../api'
+import { cleanPaste, looksRunTogether, repairSyllabus } from '../syllabusFix'
 import type { Subject } from '../types'
 
 const EXAMPLE = `Unit 2: Process Management
@@ -36,16 +37,6 @@ ${EXAMPLE.split('\n')
   .map((line) => `- ${line}`)
   .join('\n')}`
 
-/** True when units/topics were pasted as one paragraph: a line holding two
- * "Unit N" headings, or three or more "name: keywords" colons. */
-function looksRunTogether(text: string): boolean {
-  return text.split('\n').some((line) => {
-    const units = line.match(/\b(unit|module|chapter)\s*[-:]?\s*([ivx]+|\d+)\b/gi)?.length ?? 0
-    const colons = line.split(':').length - 1
-    return units >= 2 || colons >= 3
-  })
-}
-
 export default function Syllabus({
   subject,
   mode,
@@ -63,6 +54,29 @@ export default function Syllabus({
   const promptRef = useRef<HTMLPreElement>(null)
   const dirty = text !== subject.syllabus
   const runTogether = looksRunTogether(text)
+  // Set when a paste (or the button) split run-together text into lines.
+  const [splitNote, setSplitNote] = useState('')
+
+  function splitIntoLines(value: string): string {
+    const fixed = repairSyllabus(value)
+    const lines = fixed.split('\n').filter((l) => l.trim()).length
+    setSplitNote(
+      `The syllabus arrived as one long line, so it was split into ${lines} lines (units and topics). ` +
+        'Check that each topic starts in the right place, then save.',
+    )
+    return fixed
+  }
+
+  // AI chat apps copy their answer with the line breaks removed: put them back
+  // on paste, so what lands in the box is already one topic per line.
+  function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = cleanPaste(e.clipboardData.getData('text/plain'))
+    if (!looksRunTogether(pasted)) return
+    e.preventDefault()
+    const box = e.currentTarget
+    const fixed = splitIntoLines(pasted)
+    setText(text.slice(0, box.selectionStart) + fixed + text.slice(box.selectionEnd))
+  }
 
   async function copyPrompt() {
     try {
@@ -148,16 +162,30 @@ export default function Syllabus({
             className="mono"
             rows={18}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value)
+              setSplitNote('')
+            }}
+            onPaste={onPaste}
             placeholder={EXAMPLE}
             aria-label="Syllabus"
           />
-          {runTogether && (
-            <div className="alert warn" role="alert">
-              <strong>Several topics are on one line.</strong> Each unit and each topic needs its own line, or they are read as
-              one big topic. Press Enter before every <code>Unit …:</code> and before every topic name. If an AI wrote this, copy
-              the prompt again: it now asks for a list, which keeps the lines apart.
+          {runTogether ? (
+            <div className="alert warn split-alert" role="alert">
+              <span>
+                <strong>Several topics are on one line.</strong> Each unit and each topic needs its own line, or they are read
+                as one big topic.
+              </span>
+              <button className="btn small" type="button" onClick={() => setText(splitIntoLines(text))}>
+                Split into lines
+              </button>
             </div>
+          ) : (
+            splitNote && (
+              <div className="alert info" role="status">
+                {splitNote}
+              </div>
+            )
           )}
           <div className="row gap">
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>

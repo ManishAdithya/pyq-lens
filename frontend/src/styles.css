@@ -1660,6 +1660,18 @@ tr.detail td {
   white-space: nowrap;
 }
 
+/* "Several topics are on one line" + its "Split into lines" button */
+.split-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+}
+.split-alert strong {
+  color: inherit;
+}
+
 /* "Let an AI write it" card above the syllabus editor */
 .ai-syllabus {
   display: flex;
