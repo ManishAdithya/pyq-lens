@@ -11,23 +11,40 @@ Deadlocks: banker's algorithm, safe state, deadlock avoidance`
 
 // For people who'd rather not type the syllabus: give an AI chat the course
 // PDFs / slides with this prompt and paste back what it writes.
-const AI_PROMPT = `I'm attaching my course syllabus and lecture notes (PDFs / slides). Turn them into a syllabus in exactly this plain-text format:
+//
+// Every line is a "- " list item on purpose: chat apps (NotebookLM included)
+// show plain lines as one paragraph, and copying that gives one long line.
+// List items stay on separate lines; parse_syllabus drops the leading "- ".
+const AI_PROMPT = `I'm attaching my course syllabus and lecture notes (PDFs / slides). Turn them into a syllabus in exactly this format:
 
-Unit 1: <unit name>
-<Topic>: <keyword>, <keyword>, <keyword>
-<Topic>: <keyword>, <keyword>
-Unit 2: <unit name>
-<Topic>: <keyword>, <keyword>, <keyword>
+- Unit 1: <unit name>
+- <Topic>: <keyword>, <keyword>, <keyword>
+- <Topic>: <keyword>, <keyword>
+- Unit 2: <unit name>
+- <Topic>: <keyword>, <keyword>, <keyword>
 
 Rules:
+- Write it as a list: every unit line and every topic line starts with "- " and is a separate list item on its own line. Never join lines into a paragraph.
 - One topic per line, under the unit it belongs to.
 - After the colon, list 3 to 8 keywords: the subtopics, algorithms, terms and formulas an exam question on that topic would mention.
 - Use the exact words the material uses (for example "banker's algorithm", not "a deadlock avoidance method").
-- No numbering, bullets, bold text or explanations.
-- Reply with only the syllabus, in one code block, so I can copy it.
+- No numbering, sub-bullets, bold text, headings or explanations.
+- Reply with only the list, nothing before or after it.
 
 Example:
-${EXAMPLE}`
+${EXAMPLE.split('\n')
+  .map((line) => `- ${line}`)
+  .join('\n')}`
+
+/** True when units/topics were pasted as one paragraph: a line holding two
+ * "Unit N" headings, or three or more "name: keywords" colons. */
+function looksRunTogether(text: string): boolean {
+  return text.split('\n').some((line) => {
+    const units = line.match(/\b(unit|module|chapter)\s*[-:]?\s*([ivx]+|\d+)\b/gi)?.length ?? 0
+    const colons = line.split(':').length - 1
+    return units >= 2 || colons >= 3
+  })
+}
 
 export default function Syllabus({
   subject,
@@ -45,6 +62,7 @@ export default function Syllabus({
   const [showPrompt, setShowPrompt] = useState(false)
   const promptRef = useRef<HTMLPreElement>(null)
   const dirty = text !== subject.syllabus
+  const runTogether = looksRunTogether(text)
 
   async function copyPrompt() {
     try {
@@ -134,6 +152,13 @@ export default function Syllabus({
             placeholder={EXAMPLE}
             aria-label="Syllabus"
           />
+          {runTogether && (
+            <div className="alert warn" role="alert">
+              <strong>Several topics are on one line.</strong> Each unit and each topic needs its own line, or they are read as
+              one big topic. Press Enter before every <code>Unit …:</code> and before every topic name. If an AI wrote this, copy
+              the prompt again: it now asks for a list, which keeps the lines apart.
+            </div>
+          )}
           <div className="row gap">
             <button className="btn primary" onClick={save} disabled={!dirty || saving}>
               {saving ? 'Saving…' : 'Save syllabus'}
