@@ -196,7 +196,7 @@ def update_subject(subject_id: int, body: SubjectPatch, db: Session = Depends(ge
     for key, value in body.model_dump(exclude_none=True).items():
         setattr(s, key, value.strip() if key != "syllabus" else value)
     db.commit()
-    return _subject_dict(s, len(s.papers))
+    return _subject_dict(s, len(s.papers), sum(len(p.questions) for p in s.papers))
 
 
 @app.delete("/api/subjects/{subject_id}", status_code=204, response_class=Response, response_model=None)
@@ -500,6 +500,12 @@ def subject_analysis(subject_id: int, db: Session = Depends(get_db)) -> dict:
 # Analysis results, per subject, until any of its papers/questions/figures or
 # the subject itself changes. Recomputing means loading every question and
 # re-running TF-IDF on a 0.1-CPU server; serving a cached result is instant.
+#
+# The cache lives in this process's memory and is cleared by the session
+# events below, which only see this process's writes. Run ONE worker (the
+# default `uvicorn app.main:app`, as in the Dockerfiles): with `--workers N`
+# a change made through one worker would leave the others serving stale
+# analysis.
 _ANALYSIS_CACHE: "OrderedDict[int, dict]" = OrderedDict()
 
 

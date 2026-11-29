@@ -4,8 +4,10 @@ import type { Analysis, AnalysisQuestion, TopicStat } from '../types'
 
 export const pct = (x: number) => `${Math.round(x * 100)}%`
 
-// Chart palette: steps along the violet -> cyan brand gradient, then neutrals.
-export const SERIES = ['#7c5cff', '#5b7bff', '#3b9bff', '#22d3ee', '#2dd4bf', '#94a3b8', '#64748b', '#475569']
+// Chart palette: eight clearly different hues in a fixed order, checked for
+// colour-blind separation and 3:1 contrast on the dark panels. Always assigned
+// in this order, never cycled (Donut folds anything past eight into "Other").
+export const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767']
 
 export function paperLabel(analysis: Analysis, paperId: number): string {
   const p = analysis.papers.find((x) => x.id === paperId)
@@ -82,14 +84,32 @@ export function Spark({ values, labels }: { values: number[]; labels: string[] }
   )
 }
 
-export function Donut({ parts, size = 132 }: { parts: { label: string; value: number }[]; size?: number }) {
+export interface Slice {
+  label: string
+  value: number
+  color: string
+}
+
+/** Largest first, one SERIES colour each; past seven, the rest share one grey "Other" slice. */
+export function toSlices(counts: Record<string, number>): Slice[] {
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1])
+  const keep = sorted.length > SERIES.length ? SERIES.length - 1 : SERIES.length
+  const named = sorted.filter(([label]) => label !== 'Other').slice(0, keep)
+  const rest = sorted.filter((entry) => !named.includes(entry)).reduce((a, [, v]) => a + v, 0)
+  const slices = named.map(([label, value], i) => ({ label, value, color: SERIES[i] }))
+  if (rest) slices.push({ label: 'Other', value: rest, color: 'var(--muted)' })
+  return slices
+}
+
+export function Donut({ parts, size = 132 }: { parts: Slice[]; size?: number }) {
   const total = parts.reduce((a, p) => a + p.value, 0) || 1
   let acc = 0
-  const stops = parts.map((p, i) => {
+  const stops = parts.map((p) => {
     const start = (acc / total) * 360
     acc += p.value
     const end = (acc / total) * 360
-    return `${SERIES[i % SERIES.length]} ${start}deg ${end - 0.8}deg, transparent ${end - 0.8}deg ${end}deg`
+    // A thin gap of the panel colour between slices keeps neighbours apart.
+    return `${p.color} ${start}deg ${end - 1.2}deg, var(--panel) ${end - 1.2}deg ${end}deg`
   })
   return (
     <div className="donut" style={{ width: size, height: size, background: `conic-gradient(${stops.join(', ')})` }}>

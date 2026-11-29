@@ -59,7 +59,9 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
           {photos.map((p, i) => (
             <div key={i} className={`thumb small ${p.status}`}>
               <img src={p.url} alt={`Photo ${i + 1}`} />
-              <span className="thumb-n">{i + 1}</span>
+              <span className="thumb-n" title={`Photo ${i + 1}`}>
+                {i + 1}
+              </span>
             </div>
           ))}
         </div>
@@ -207,7 +209,9 @@ function PhotoTile({
       <a href={photo.url} target="_blank" rel="noreferrer" title="Open full size">
         <img src={photo.url} alt={`Photo ${index + 1}`} />
       </a>
-      <span className="thumb-n">{index + 1}</span>
+      <span className="thumb-n" title="Its place in the order you uploaded the photos">
+        Photo {index + 1}
+      </span>
       <div className="thumb-body">
         <div className="thumb-tags">
           {info?.is_header && <span className="badge every">First page</span>}

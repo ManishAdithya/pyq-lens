@@ -232,7 +232,8 @@ def test_analysis_is_cached_until_the_subject_changes(client):
     assert client.get(f"/api/subjects/{sid}/analysis").json()["paper_count"] == 2
     client.delete(f"/api/papers/{pid}")
     assert client.get(f"/api/subjects/{sid}/analysis").json()["paper_count"] == 1
-    client.patch(f"/api/subjects/{sid}", json={"syllabus": "Memory: paging, thrashing"})
+    patched = client.patch(f"/api/subjects/{sid}", json={"syllabus": "Memory: paging, thrashing"}).json()
+    assert patched["paper_count"] == 1 and patched["question_count"] == 1
     assert client.get(f"/api/subjects/{sid}/analysis").json()["mode"] == "syllabus"
 
 

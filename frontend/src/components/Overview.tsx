@@ -1,5 +1,5 @@
-import type { Analysis } from '../types'
-import { Bar, Disclaimer, Donut, SERIES, Spark, TopicBadges, pct } from './common'
+import type { Analysis, TopicStat } from '../types'
+import { Bar, Disclaimer, Donut, Spark, TopicBadges, pct, toSlices } from './common'
 
 export default function Overview({ analysis, subjectId }: { analysis: Analysis; subjectId: number }) {
   const n = analysis.paper_count
@@ -9,7 +9,7 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
   const rising = real.filter((t) => t.trend === 'rising')
   const never = analysis.topics.filter((t) => t.count === 0)
   const maxShare = Math.max(...studyFirst.map((t) => t.marks_share), 0.0001)
-  const types = Object.entries(analysis.types).map(([label, value]) => ({ label, value }))
+  const types = toSlices(analysis.types)
   const typeTotal = types.reduce((a, t) => a + t.value, 0) || 1
   const unmatched = analysis.topics.find((t) => t.name.startsWith('Other'))
   const labels = analysis.papers.map((p) => p.label || String(p.year))
@@ -84,48 +84,38 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
         </section>
 
         <div className="stack">
-          <section className="panel accent-due">
+          <section className="panel">
             <div className="panel-head">
               <div>
-                <h2>Might be due</h2>
-                <p>Usually asked, but missing from the latest paper.</p>
+                <h2>Rising and due</h2>
+                <p>Topics to watch for the next paper.</p>
               </div>
             </div>
-            {due.length ? (
-              <ul className="mini-list">
-                {due.map((t) => (
-                  <li key={t.name}>
-                    <strong>{t.name}</strong>
-                    <span>
-                      {t.papers_appeared}/{n} papers · last {t.last_seen_label}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small">Nothing stands out. The latest paper covered all the regular topics.</p>
-            )}
-          </section>
-
-          <section className="panel accent-rise">
-            <div className="panel-head">
-              <div>
-                <h2>Rising</h2>
-                <p>More frequent in recent papers.</p>
-              </div>
-            </div>
-            {rising.length ? (
-              <ul className="mini-list">
-                {rising.map((t) => (
-                  <li key={t.name}>
-                    <strong>{t.name}</strong>
-                    <span>{t.papers_appeared}/{n} papers</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small">No clear risers yet.</p>
-            )}
+            <table className="watch-table">
+              <thead>
+                <tr>
+                  <th>Topic</th>
+                  <th className="num">Papers</th>
+                  <th className="num">Last asked</th>
+                </tr>
+              </thead>
+              <WatchGroup
+                kind="rising"
+                title="Rising"
+                hint="Asked more often in recent papers"
+                topics={rising}
+                total={n}
+                empty="No clear risers yet."
+              />
+              <WatchGroup
+                kind="due"
+                title="Might be due"
+                hint="Usually asked, but missing from the latest paper"
+                topics={due}
+                total={n}
+                empty="Nothing stands out. The latest paper covered all the regular topics."
+              />
+            </table>
           </section>
 
           <section className="panel">
@@ -135,9 +125,9 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
             <div className="donut-wrap">
               <Donut parts={types} />
               <ul className="legend">
-                {types.map((t, i) => (
+                {types.map((t) => (
                   <li key={t.label}>
-                    <span className="swatch" style={{ background: SERIES[i % SERIES.length] }} />
+                    <span className="swatch" style={{ background: t.color }} />
                     <span className="legend-label">{t.label}</span>
                     <span className="legend-value">{pct(t.value / typeTotal)}</span>
                   </li>
@@ -194,6 +184,53 @@ export default function Overview({ analysis, subjectId }: { analysis: Analysis; 
         </p>
       )}
     </div>
+  )
+}
+
+/** One labelled block of rows in the "Rising and due" table. */
+function WatchGroup({
+  kind,
+  title,
+  hint,
+  topics,
+  total,
+  empty,
+}: {
+  kind: 'rising' | 'due'
+  title: string
+  hint: string
+  topics: TopicStat[]
+  total: number
+  empty: string
+}) {
+  return (
+    <tbody className={`watch-group ${kind}`}>
+      <tr className="watch-head">
+        <th colSpan={3} scope="rowgroup">
+          <span className={`badge ${kind}`}>
+            {kind === 'rising' ? '▲' : '●'} {title}
+          </span>
+          <span className="watch-hint">{hint}</span>
+        </th>
+      </tr>
+      {topics.length ? (
+        topics.map((t) => (
+          <tr key={t.name}>
+            <td className="watch-topic">{t.name}</td>
+            <td className="num">
+              {t.papers_appeared}/{total}
+            </td>
+            <td className="num">{t.last_seen_label ?? '–'}</td>
+          </tr>
+        ))
+      ) : (
+        <tr>
+          <td colSpan={3} className="muted small">
+            {empty}
+          </td>
+        </tr>
+      )}
+    </tbody>
   )
 }
 
