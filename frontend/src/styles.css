@@ -2054,7 +2054,9 @@ tr.detail td {
   font-size: 0.9rem;
   color: var(--text-2);
 }
-.auth-check {
+/* Two classes, so this wins over ".auth-features span" (the descriptions),
+   which would otherwise paint the tick light grey on the lime square. */
+.auth-features .auth-check {
   flex: none;
   display: grid;
   place-items: center;
