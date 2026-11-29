@@ -1,7 +1,10 @@
 // Build the landing page into dist/.
 // The page itself is plain HTML/CSS/JS; this only copies it, plus the demo
 // GIF and the logo from the main project, so they aren't stored twice in git.
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+//
+// Deploy from the command line with:  node build.mjs && cd dist && vercel deploy --prod
+// (dist/.vercel, the link to the Vercel project, is kept between builds).
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -9,8 +12,18 @@ const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '..')
 const dist = join(here, 'dist')
 
-rmSync(dist, { recursive: true, force: true })
+mkdirSync(dist, { recursive: true })
+for (const entry of readdirSync(dist)) if (entry !== '.vercel') rmSync(join(dist, entry), { recursive: true, force: true })
 mkdirSync(join(dist, 'assets'), { recursive: true })
+
+// dist/ is deployed as plain static files: same headers, no build step.
+const { buildCommand, outputDirectory, installCommand, ...staticConfig } = JSON.parse(
+  readFileSync(join(here, 'vercel.json'), 'utf8'),
+)
+writeFileSync(join(dist, 'vercel.json'), JSON.stringify(staticConfig, null, 2))
+// `vercel link` drops a .env.local (an access token) here; never upload it.
+rmSync(join(dist, '.env.local'), { force: true })
+writeFileSync(join(dist, '.vercelignore'), '.env*\n.gitignore\n')
 
 for (const file of ['index.html', 'styles.css', 'main.js']) cpSync(join(here, file), join(dist, file))
 cpSync(join(here, 'assets'), join(dist, 'assets'), { recursive: true })
