@@ -2,17 +2,20 @@
 
 **Find out what your exam keeps asking.** Give PYQ Lens a few years of previous year question papers (PYQs) for a subject, as PDFs or phone photos. It reads every question, groups them by topic, and shows which topics come up most, which are rising, which questions repeat, and what might be due this year.
 
+🌐 **Website: [pyq-lens.vercel.app](https://pyq-lens.vercel.app)**, a quick tour of what it does and how to set it up.
+
 ![PYQ Lens demo: creating a subject, uploading PDFs and phone photos, adding the syllabus, and reading the results](demo/pyq-lens-demo.gif)
 
 <sub>The GIF plays at 2× speed. Watch the full video (1080p, 1:52): [demo/pyq-lens-demo.mp4](demo/pyq-lens-demo.mp4)</sub>
 
 > [!IMPORTANT]
-> **PYQ Lens runs on your own computer. There is no website to sign up on.**
+> **PYQ Lens runs on your own computer. There is nothing to sign up for.** (The website above only explains it; the app itself isn't hosted online.)
 > You download it once (about 10 minutes), start it, and open it in your browser at `http://localhost:8000`.
 > Your papers never leave your computer, there is no account and no API key, and it is free and open source.
 
 [![Set it up on your computer](https://img.shields.io/badge/%F0%9F%92%BB_Set_it_up-step--by--step_guide-b8f03a?style=for-the-badge&labelColor=17171b)](#set-it-up-on-your-computer)
 [![Let an AI set it up for you](https://img.shields.io/badge/%F0%9F%A4%96_Too_lazy_to_set_up%3F-copy_a_prompt_for_your_AI-4ade80?style=for-the-badge&labelColor=17171b)](#let-an-ai-set-it-up-for-you)
+[![Website](https://img.shields.io/badge/%F0%9F%8C%90_Website-pyq--lens.vercel.app-f4f4f5?style=for-the-badge&labelColor=17171b)](https://pyq-lens.vercel.app)
 
 ## Contents
 
@@ -110,7 +113,7 @@ Too lazy to set up? Copy the prompt below (click the copy icon at the top-right 
 
 ```text
 Help me run PYQ Lens on my own computer. It's a free, open-source app that
-reads previous-year exam papers and runs locally (there is no website).
+reads previous-year exam papers and runs locally (it isn't hosted online).
 The code is at https://github.com/ManishAdithya/pyq-lens and the setup
 guide is in the "Set it up on your computer" section of its README.
 
