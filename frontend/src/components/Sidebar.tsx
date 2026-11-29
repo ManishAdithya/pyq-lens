@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SECTIONS, type AccountControls } from '../App'
+import { SECTIONS } from '../App'
 import { hasUnsaved, useAllBatches } from '../batchStore'
 import type { Subject } from '../types'
 import Icon, { Logo } from './Icon'
@@ -8,12 +8,10 @@ export default function Sidebar({
   subjects,
   activeId,
   section,
-  account,
 }: {
   subjects: Subject[] | null
   activeId: number | null
   section: string
-  account?: AccountControls
 }) {
   const [query, setQuery] = useState('')
   const batches = useAllBatches()
@@ -89,39 +87,13 @@ export default function Sidebar({
         })}
       </div>
 
-      {account ? (
-        <div className="side-account">
-          <span className="avatar" aria-hidden="true">
-            {initials(account.name || account.email || '?')}
-          </span>
-          <span className="side-account-who">
-            <strong className="truncate">{account.name || 'Your account'}</strong>
-            {account.email && <span className="truncate">{account.email}</span>}
-          </span>
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={account.pending}
-            onClick={() => void account.signOut()}
-            aria-label="Sign out"
-            title="Sign out"
-          >
-            <Icon name="logout" size={16} />
-          </button>
-        </div>
-      ) : (
-        <div className="side-foot">
-          <span>Free &amp; open source</span>
-          <a href="https://github.com/ManishAdithya/pyq-lens" target="_blank" rel="noreferrer">
-            GitHub
-          </a>
-        </div>
-      )}
+      <div className="side-foot">
+        <span>Free &amp; open source</span>
+        <a href="https://github.com/ManishAdithya/pyq-lens" target="_blank" rel="noreferrer">
+          GitHub
+        </a>
+      </div>
     </aside>
   )
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/[\s@._-]+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase()
-}

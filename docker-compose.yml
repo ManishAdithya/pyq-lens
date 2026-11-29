@@ -3,14 +3,14 @@ services:
   pyqlens:
     build: .
     ports:
-      - "8000:7860"
+      # This computer only. To use it from your phone on the same Wi-Fi, change
+      # to "8000:7860" and open http://<this computer's IP>:8000 there.
+      - "127.0.0.1:8000:7860"
     env_file:
-      - path: .env.local
-        required: false
       - path: .env
         required: false
     volumes:
-      - pyqlens-data:/data   # SQLite database survives restarts
+      - pyqlens-data:/data   # the database survives restarts
     restart: unless-stopped
 
 volumes:

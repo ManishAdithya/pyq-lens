@@ -177,44 +177,6 @@ def test_figures_are_saved_with_their_question(client):
     assert [len(q["figures"]) for q in a["questions"]] == [0, 1, 0]
 
 
-def test_accounts_cannot_access_each_others_workspace(client):
-    from fastapi import Header, HTTPException
-
-    from app.auth import current_owner
-    from app.db import Figure, Paper, Question, SessionLocal, Subject
-    from app.main import app
-
-    def test_owner(x_test_user: str | None = Header(default=None)):
-        if x_test_user is None:
-            raise HTTPException(401)
-        return x_test_user
-
-    with SessionLocal.begin() as db:
-        subject = Subject(name="Private", owner_id="alice")
-        paper = Paper(year=2025, subject=subject)
-        question = Question(number="1", text="Explain deadlock.", paper=paper)
-        figure = Figure(question=question, data=b"fixture")
-        db.add(figure)
-        db.flush()
-        sid, pid, qid, fid = subject.id, paper.id, question.id, figure.id
-
-    app.dependency_overrides[current_owner] = test_owner
-    try:
-        alice = {"X-Test-User": "alice"}
-        bob = {"X-Test-User": "bob"}
-        assert client.get("/api/subjects").status_code == 401
-        assert client.get("/api/subjects", headers=bob).json() == []
-        assert [s["id"] for s in client.get("/api/subjects", headers=alice).json()] == [sid]
-        for path in (f"/api/subjects/{sid}/analysis", f"/api/papers/{pid}/questions", f"/api/figures/{fid}"):
-            assert client.get(path, headers=alice).status_code == 200
-            assert client.get(path, headers=bob).status_code == 404
-        assert client.patch(f"/api/questions/{qid}", headers=bob, json={"text": "Changed"}).status_code == 404
-        assert client.delete(f"/api/papers/{pid}", headers=bob).status_code == 404
-        assert client.delete(f"/api/subjects/{sid}", headers=alice).status_code == 204
-    finally:
-        app.dependency_overrides.pop(current_owner)
-
-
 def test_analysis_is_cached_until_the_subject_changes(client):
     sid = client.post("/api/subjects", json={"name": "Cache"}).json()["id"]
     r = client.post(f"/api/subjects/{sid}/papers", data={"year": "2023", "text": "1. Explain paging. [5]\n2. Explain segmentation. [5]"})
@@ -237,13 +199,31 @@ def test_analysis_is_cached_until_the_subject_changes(client):
     assert client.get(f"/api/subjects/{sid}/analysis").json()["mode"] == "syllabus"
 
 
-def test_ocr_endpoint_reads_without_touching_subjects(client):
-    r = client.post("/api/ocr", files={"file": ("p.txt", b"1. Explain paging. [5]\n2. What is a TLB? [2]", "text/plain")})
+def test_local_only_api(client):
+    # No sign-in, no OCR helper, no hosted-site switches.
+    assert client.get("/api/health").json().keys() == {"ok", "ocr", "ocr_engine"}
+    assert client.post("/api/ocr", files={"file": ("p.txt", b"1. Q? [2]", "text/plain")}).status_code == 404
+
+
+PHOTO_TEXT = "1. Explain paging. [5]\n2. What is a TLB? [2]"
+
+
+def test_photos_are_accepted(client, monkeypatch):
+    # Photos are read on this computer (OCR itself is stubbed: this checks the
+    # upload is accepted and read, not how well).
+    import app.main as main
+    from app.extract import ExtractResult
+
+    monkeypatch.setattr(
+        main, "extract_file",
+        lambda name, data: ExtractResult(text=PHOTO_TEXT, pages=1, ocr_used=True),
+    )
+    sid = client.post("/api/subjects", json={"name": "Photos"}).json()["id"]
+    r = client.post(f"/api/subjects/{sid}/read", files={"file": ("page1.jpg", b"jpeg bytes", "image/jpeg")})
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["text"].startswith("1. Explain paging.")
-    assert body["figures"] == [] and body["ocr_used"] is False
-    health = client.get("/api/health").json()
-    assert health["ocr_url"] == "" and health["ocr_only"] is False
-    # A copy run locally never asks people to accept the hosted site's limits.
-    assert health["hosted_notice"] is False
+    assert r.json()["text"].startswith("1. Explain paging.")
+    r = client.post(
+        f"/api/subjects/{sid}/papers", data={"year": "2024"}, files={"file": ("page1.jpg", b"jpeg bytes", "image/jpeg")}
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["question_count"] == 2

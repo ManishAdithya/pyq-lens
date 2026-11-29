@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -20,14 +19,10 @@ from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session, lazyload
 
 from . import analysis
-from .auth import current_owner
-from .config import (
-    CORS_ORIGINS, FRONTEND_DIST, HOSTED_NOTICE, MAX_PAGES, MAX_UPLOAD_MB, NEON_AUTH_BASE_URL, OCR_ONLY,
-    OCR_SERVICE_URL, PDF_ONLY,
-)
+from .config import FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB
 from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
 from .figures import MARKER_RE as FIG_MARKER
-from .extract import IMAGE_EXTS, ExtractError, extract_file, ocr_available, ocr_engine
+from .extract import ExtractError, extract_file, ocr_available, ocr_engine
 from .pages import drop_overlap_duplicates, group_pages, order_pages
 from .splitter import split_questions
 from .wordfix import build_vocab, fix_spacing, looks_run_together
@@ -36,29 +31,14 @@ from .wordfix import build_vocab, fix_spacing, looks_run_together
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if not OCR_ONLY:  # an OCR helper has no database
-        init_db()
+    init_db()
     yield
 
 
 app = FastAPI(title="PYQ Lens", version="0.1.0", lifespan=lifespan)
 
-if OCR_ONLY:
-    @app.middleware("http")
-    async def _ocr_helper_routes_only(request, call_next):
-        # As an OCR helper, only health and OCR exist; everything else 404s.
-        if request.method != "OPTIONS" and request.url.path not in ("/api/health", "/api/ocr"):
-            return Response(status_code=404)
-        return await call_next(request)
-if CORS_ORIGINS:
-    app.add_middleware(
-        CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"]
-    )
-
-
-def get_db(owner_id: str | None = Depends(current_owner)):
+def get_db():
     db = SessionLocal()
-    db.info["owner_id"] = owner_id
     try:
         yield db
     finally:
@@ -121,20 +101,11 @@ def _question_dict(q: Question) -> dict:
 
 
 def _get(db: Session, model, obj_id: int, shallow: bool = False):
-    """Fetch one row the signed-in user owns. `shallow` skips loading the
-    subject's papers/questions (one round trip instead of four)."""
+    """Fetch one row by id. `shallow` skips loading the subject's
+    papers/questions (one round trip instead of four)."""
     statement = select(model).where(model.id == obj_id)
     if shallow and model is Subject:
         statement = statement.options(lazyload(Subject.papers))
-    owner_id = db.info["owner_id"]
-    if owner_id is not None:
-        if model is Figure:
-            statement = statement.join(Figure.question).join(Question.paper).join(Paper.subject)
-        elif model is Question:
-            statement = statement.join(Question.paper).join(Paper.subject)
-        elif model is Paper:
-            statement = statement.join(Paper.subject)
-        statement = statement.where(Subject.owner_id == owner_id)
     obj = db.scalar(statement)
     if obj is None:
         raise HTTPException(404, f"{model.__name__} not found")
@@ -146,40 +117,12 @@ def _get(db: Session, model, obj_id: int, shallow: bool = False):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {
-        "ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine(), "auth_url": NEON_AUTH_BASE_URL,
-        # Where the browser should send photos to be read ("" = this server).
-        "ocr_url": OCR_SERVICE_URL,
-        "ocr_only": OCR_ONLY,
-        # Ask people to accept the shared site's limits before using it.
-        "hosted_notice": HOSTED_NOTICE,
-        # False on the shared website: PDFs (and text) only, no photos.
-        "photos": not PDF_ONLY,
-    }
-
-
-PHOTOS_OFF_MESSAGE = (
-    "Photos aren't accepted on the shared website: each one takes 20-40 seconds to read here. "
-    "Upload the paper as a PDF, or run PYQ Lens on your own computer, where photos take about 5-10 seconds."
-)
-
-
-def _refuse_photos(uploads: list[UploadFile]) -> None:
-    """On the shared website (PDF_ONLY), turn photos away before reading anything."""
-    if not PDF_ONLY:
-        return
-    if any(
-        (u.filename or "").lower().endswith(IMAGE_EXTS) or (u.content_type or "").startswith("image/")
-        for u in uploads
-    ):
-        raise HTTPException(415, PHOTOS_OFF_MESSAGE)
+    return {"ok": True, "ocr": ocr_available(), "ocr_engine": ocr_engine()}
 
 
 @app.get("/api/subjects")
 def list_subjects(db: Session = Depends(get_db)) -> list[dict]:
     statement = select(Subject.id)
-    if db.info["owner_id"] is not None:
-        statement = statement.where(Subject.owner_id == db.info["owner_id"])
     subjects = db.scalars(
         select(Subject).where(Subject.id.in_(statement)).options(lazyload(Subject.papers)).order_by(Subject.name)
     ).all()
@@ -197,7 +140,7 @@ def list_subjects(db: Session = Depends(get_db)) -> list[dict]:
 
 @app.post("/api/subjects", status_code=201)
 def create_subject(body: SubjectIn, db: Session = Depends(get_db)) -> dict:
-    s = Subject(name=body.name.strip(), code=body.code.strip(), syllabus=body.syllabus, owner_id=db.info["owner_id"])
+    s = Subject(name=body.name.strip(), code=body.code.strip(), syllabus=body.syllabus)
     db.add(s)
     db.commit()
     return _subject_dict(s)
@@ -247,7 +190,6 @@ async def upload_paper(
     uploads = [f for f in ([file] if file else []) + (files or []) if f is not None and f.filename]
     if len(uploads) > MAX_PAGES:
         raise HTTPException(413, f"Too many files for one paper (max {MAX_PAGES}).")
-    _refuse_photos(uploads)
 
     filename, pages, ocr_used = "", 0, False
     vocab: set[str] | None = None
@@ -373,8 +315,7 @@ class PagesIn(BaseModel):
 @app.post("/api/subjects/{subject_id}/read")
 async def read_page(subject_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
     """Read one photo / PDF / text file and return its text without saving anything."""
-    subject = _get(db, Subject, subject_id, shallow=True)  # ownership check only
-    _refuse_photos([file])
+    subject = _get(db, Subject, subject_id, shallow=True)  # 404 for an unknown subject
     data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
@@ -398,31 +339,7 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
     }
 
 
-@app.post("/api/ocr", dependencies=[Depends(current_owner)])
-async def ocr_file(file: UploadFile = File(...)) -> dict:
-    """Read one photo / PDF / text file. No database: this is what an OCR
-    helper serves. Same response as /read (spaces repaired with the general
-    vocabulary only, since the helper can't see the subject's questions)."""
-    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
-    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
-    try:
-        extracted = await run_in_threadpool(extract_file, file.filename or "upload", data)
-    except ExtractError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    text = extracted.text
-    if extracted.ocr_used and looks_run_together(text):
-        text = fix_spacing(text, build_vocab())
-    return {
-        "text": text, "pages": extracted.pages, "ocr_used": extracted.ocr_used, "warnings": extracted.warnings,
-        "figures": [
-            {"id": f.id, "src": "data:image/jpeg;base64," + base64.b64encode(f.jpeg).decode()}
-            for f in extracted.figures
-        ],
-    }
-
-
-@app.post("/api/group", dependencies=[Depends(current_owner)])
+@app.post("/api/group")
 def group(body: GroupIn) -> dict:
     """Suggest which page texts belong to which paper (nothing is saved)."""
     return group_pages(body.texts)
@@ -498,9 +415,9 @@ def delete_question(question_id: int, db: Session = Depends(get_db)) -> None:
 
 @app.get("/api/subjects/{subject_id}/analysis")
 def subject_analysis(subject_id: int, db: Session = Depends(get_db)) -> dict:
-    owner_check = _get(db, Subject, subject_id, shallow=True)  # 404 unless it's yours
+    subject = _get(db, Subject, subject_id, shallow=True)  # 404 for an unknown subject
     cached = _ANALYSIS_CACHE.get(subject_id)
-    if cached is not None and owner_check.syllabus == cached["subject"]["syllabus"]:
+    if cached is not None and subject.syllabus == cached["subject"]["syllabus"]:
         _ANALYSIS_CACHE.move_to_end(subject_id)
         return cached
     s = _get(db, Subject, subject_id)

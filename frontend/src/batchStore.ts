@@ -5,7 +5,7 @@
 // app warns before the tab is closed or reloaded (see App.tsx).
 
 import { useSyncExternalStore } from 'react'
-import { api, warmOcrHelper } from './api'
+import { api } from './api'
 import type { PageInfo, PageRead } from './types'
 
 export interface Photo {
@@ -78,12 +78,7 @@ export function closeBatch(subjectId: number) {
   emit()
 }
 
-export function closeAllBatches() {
-  for (const subjectId of batches.keys()) closeBatch(subjectId)
-}
-
 export function startBatch(subjectId: number, files: File[]) {
-  warmOcrHelper() // a sleeping helper starts waking while the first upload begins
   closeBatch(subjectId)
   const id = Date.now()
   batches.set(subjectId, {

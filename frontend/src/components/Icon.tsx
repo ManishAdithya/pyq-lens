@@ -14,7 +14,6 @@ const PATHS: Record<string, string> = {
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
   upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
-  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   install: 'M12 3v12M7 10l5 5 5-5M5 21h14',
 }
 

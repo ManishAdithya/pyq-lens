@@ -1,4 +1,4 @@
-"""Settings that depend on where the app runs (checked in a fresh process)."""
+"""Settings, each checked in a fresh process (app.config reads them on import)."""
 
 import os
 import subprocess
@@ -8,33 +8,30 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 
 
-def setting(name: str, **env: str) -> str:
-    """Value of app.config.<name> in a fresh process with these variables."""
-    drop = ("RENDER", "PYQ_HOSTED_NOTICE", "PYQ_OCR_THREADS", "PYQ_PDF_ONLY")
-    full_env = {k: v for k, v in os.environ.items() if k not in drop}
-    full_env.update(DATABASE_URL="", NEON_AUTH_BASE_URL="", NEON_AUTH_JWKS_URL="", **env)
-    out = subprocess.run(
-        [sys.executable, "-c", f"from app.config import {name}; print({name})"],
-        cwd=BACKEND, env=full_env, capture_output=True, text=True, check=True,
+def run_config(code: str, **env: str) -> subprocess.CompletedProcess:
+    full_env = {k: v for k, v in os.environ.items() if k not in ("RENDER", "PYQ_OCR_THREADS")}
+    full_env.update(env)
+    return subprocess.run(
+        [sys.executable, "-c", f"from app import config; {code}"],
+        cwd=BACKEND, env=full_env, capture_output=True, text=True,
     )
-    return out.stdout.strip()
 
 
-def test_notice_is_off_for_a_local_copy():
-    assert setting("HOSTED_NOTICE") == "False"
-
-
-def test_notice_can_be_switched_on_or_off():
-    assert setting("HOSTED_NOTICE", PYQ_HOSTED_NOTICE="1") == "True"
-    assert setting("HOSTED_NOTICE", PYQ_HOSTED_NOTICE="0") == "False"
-
-
-def test_photos_are_accepted_locally_unless_switched_off():
-    assert setting("PDF_ONLY") == "False"
-    assert setting("PDF_ONLY", PYQ_PDF_ONLY="1") == "True"
-
-
-def test_ocr_uses_the_computers_cores_locally():
+def test_ocr_uses_the_computers_cores():
     expected = min(8, os.cpu_count() or 1)
-    assert setting("OCR_THREADS") == str(expected)
-    assert setting("OCR_THREADS", PYQ_OCR_THREADS="2") == "2"
+    assert run_config("print(config.OCR_THREADS)").stdout.strip() == str(expected)
+    assert run_config("print(config.OCR_THREADS)", PYQ_OCR_THREADS="2").stdout.strip() == "2"
+
+
+def test_data_is_always_a_local_sqlite_file(tmp_path):
+    # A leftover Neon DATABASE_URL (e.g. in .env.local) is ignored.
+    out = run_config(
+        "print(config.DATABASE_URL)", PYQ_DATA_DIR=str(tmp_path), DATABASE_URL="postgresql://user@example/neondb"
+    )
+    assert out.stdout.strip() == f"sqlite:///{(tmp_path / 'pyqlens.db').as_posix()}"
+
+
+def test_refuses_to_run_on_render():
+    # So an old Render deploy can't publish an open, sign-in-free copy.
+    out = run_config("print('started')", RENDER="true")
+    assert out.returncode != 0 and "local-only" in out.stderr

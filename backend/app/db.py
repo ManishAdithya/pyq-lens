@@ -1,7 +1,7 @@
-"""Database models. SQLite locally, any Postgres (Neon, Supabase) when hosted.
+"""Database models, stored in one SQLite file (backend/data/pyqlens.db).
 
-Only extracted text is stored, never the uploaded PDFs, so a free-tier
-database (~500 MB) holds thousands of papers.
+Only extracted text (and cropped diagrams) is stored, never the uploaded PDFs
+or photos, so the file stays small: thousands of papers take tens of MB.
 """
 
 from datetime import datetime, timezone
@@ -16,15 +16,13 @@ from sqlalchemy import (
     String,
     Text,
     create_engine,
-    inspect,
-    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from .config import DATABASE_URL
 
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=_connect_args, pool_pre_ping=True)
+# One SQLite file on this computer; FastAPI serves requests from a thread pool.
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
@@ -45,7 +43,6 @@ class Subject(Base):
     # One topic per line, optional "Topic: keyword, keyword". Lines starting
     # with "Unit" or "#" group the topics under them.
     syllabus: Mapped[str] = mapped_column(Text, default="")
-    owner_id: Mapped[str | None] = mapped_column(String(255), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     # lazy="selectin": a level of the tree loads in ONE query (all papers, then
@@ -112,9 +109,3 @@ class Figure(Base):
 def init_db() -> None:
     with engine.begin() as connection:
         Base.metadata.create_all(connection)
-        if "owner_id" not in {column["name"] for column in inspect(connection).get_columns("subjects")}:
-            if connection.dialect.name == "postgresql":
-                connection.execute(text("ALTER TABLE subjects ADD COLUMN IF NOT EXISTS owner_id VARCHAR(255)"))
-            else:
-                connection.execute(text("ALTER TABLE subjects ADD COLUMN owner_id VARCHAR(255)"))
-        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_subjects_owner_id ON subjects (owner_id)"))

@@ -36,15 +36,7 @@ export function navigate(path: string) {
   window.location.hash = path
 }
 
-export type AccountControls = {
-  name: string
-  email?: string
-  signOut: () => Promise<void>
-  pending: boolean
-  error: string
-}
-
-export default function App({ account }: { account?: AccountControls }) {
+export default function App() {
   const [route, setRoute] = useState(parseHash)
   const [subjects, setSubjects] = useState<Subject[] | null>(null)
   const [error, setError] = useState('')
@@ -98,29 +90,11 @@ export default function App({ account }: { account?: AccountControls }) {
         </button>
       </header>
 
-      <Sidebar
-        subjects={subjects}
-        activeId={route.subjectId}
-        section={route.section}
-        account={
-          account && {
-            ...account,
-            // Unsaved photos only live in this tab: confirm before signing out.
-            signOut: async () => {
-              if (!unsaved || window.confirm('Sign out and discard your unsaved photo batches?')) await account.signOut()
-            },
-          }
-        }
-      />
+      <Sidebar subjects={subjects} activeId={route.subjectId} section={route.section} />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
 
       <main className="main">
         <div className="main-inner">
-          {account?.error && (
-            <div className="alert error" role="alert">
-              {account.error}
-            </div>
-          )}
           {error && <div className="alert error">{error}</div>}
           {route.subjectId === null ? (
             <Home key={String(route.create)} subjects={subjects} startCreating={route.create} onCreated={refreshSubjects} />

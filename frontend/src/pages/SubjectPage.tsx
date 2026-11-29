@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, uploadAccept } from '../api'
+import { api } from '../api'
 import { closeBatch } from '../batchStore'
 import { SECTIONS, navigate } from '../App'
 import Icon from '../components/Icon'
@@ -108,7 +108,7 @@ export default function SubjectPage({
             type="file"
             multiple
             hidden
-            accept={uploadAccept()}
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.txt"
             onChange={(e) => {
               const files = Array.from(e.target.files ?? [])
               e.target.value = ''
