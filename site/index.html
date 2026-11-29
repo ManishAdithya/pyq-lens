@@ -302,7 +302,7 @@
           <div class="head reveal">
             <p class="kicker">Get started</p>
             <h2>Set it up in about 10 minutes.</h2>
-            <p>Pick a way. Both take you to the exact steps in the guide on GitHub.</p>
+            <p>Pick a way. Both take you to the exact steps in the guide on GitHub. Then, if you like, use it from your phone.</p>
           </div>
 
           <div class="setup">
@@ -347,8 +347,9 @@
                 <div>
                   <h3>Let an AI do it</h3>
                   <p>
-                    Copy one prompt into ChatGPT, Claude or Gemini and it walks you through every step. With an AI that can use
-                    your computer (Claude Code, Cursor), just paste it and watch it set up on your desktop.
+                    Copy one prompt into ChatGPT, Claude or Gemini and it walks you through every step, and then onto your
+                    phone if you like. With an AI that can use your computer (Claude Code, Cursor), just paste it and watch it set
+                    up on your desktop.
                   </p>
                 </div>
               </div>
@@ -370,6 +371,59 @@
           <p class="after reveal">
             After setup, start it any time with one command and open <code>http://localhost:8000</code>. No sign-in.
           </p>
+
+          <article class="box phone-box reveal" id="phone">
+            <span class="ribbon">Bonus</span>
+            <div class="phone-copy">
+              <div class="box-top">
+                <div class="box-ico"><svg viewBox="0 0 24 24"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2"/></svg></div>
+                <div>
+                  <h3>Use it on your phone</h3>
+                  <p>
+                    Once it runs on your laptop, open it from your phone and upload photos straight from the camera. The laptop
+                    does the reading, so keep it on.
+                  </p>
+                </div>
+              </div>
+
+              <ul class="nets" aria-label="Networks that work">
+                <li class="ok">Home Wi-Fi</li>
+                <li class="ok">Your phone&rsquo;s hotspot</li>
+                <li class="ok">Your laptop&rsquo;s hotspot</li>
+                <li class="warn">College Wi-Fi? Use a hotspot</li>
+              </ul>
+
+              <ol class="phone-steps">
+                <li>
+                  <b>Same network.</b> Put the phone and laptop on the same Wi-Fi, or connect the laptop to your phone&rsquo;s
+                  hotspot. A hotspot barely uses data: the traffic stays between the two.
+                </li>
+                <li>
+                  <b>Start it for the phone.</b> Add <code>--host 0.0.0.0</code> to the start command, then run
+                  <code>ipconfig</code> to find the laptop&rsquo;s address (for example <code>192.168.1.23</code>).
+                </li>
+                <li>
+                  <b>Open it.</b> On the phone, go to <code>http://192.168.1.23:8000</code> and add it to your home screen.
+                </li>
+              </ol>
+
+              <div class="box-actions">
+                <a class="btn ghost lg" href="https://github.com/ManishAdithya/pyq-lens#use-it-on-your-phone" target="_blank" rel="noreferrer">
+                  Open the phone guide ↗
+                </a>
+                <span class="fine">The AI prompt can set this up for you too.</span>
+              </div>
+            </div>
+
+            <div class="phone-visual" aria-hidden="true">
+              <div class="phone">
+                <div class="phone-notch"></div>
+                <div class="phone-bar"><span>192.168.1.23:8000</span></div>
+                <img src="/assets/app-phone.webp" width="600" height="1200" loading="lazy" alt="" />
+              </div>
+              <div class="wifi"><i></i><i></i><i></i></div>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -409,8 +463,9 @@
             <details class="reveal">
               <summary>Can I use it on my phone?</summary>
               <p>
-                Yes, while it runs on your laptop: start it with <code>--host 0.0.0.0</code> and open your laptop&rsquo;s
-                address on a phone on the same Wi-Fi. The guide on GitHub shows how.
+                Yes, while it runs on your laptop. Start it with <code>--host 0.0.0.0</code>, put both on the same Wi-Fi (or
+                connect the laptop to your phone&rsquo;s hotspot), and open the laptop&rsquo;s address on the phone. See
+                <a href="#phone">Use it on your phone</a>.
               </p>
             </details>
             <details class="reveal">
@@ -456,7 +511,8 @@
     <template id="prompt">Help me run PYQ Lens on my own computer. It's a free, open-source app that
 reads previous-year exam papers and runs locally (it isn't hosted online).
 The code is at https://github.com/ManishAdithya/pyq-lens and the setup
-guide is in the "Set it up on your computer" section of its README.
+guide is in the "Set it up on your computer" and "Use it on your phone"
+sections of its README.
 
 Please guide me step by step. I'm not very technical, so:
 - First ask which operating system I use (Windows, macOS or Linux).
@@ -480,6 +536,19 @@ backend\.venv\Scripts\ in steps 4 and 6.
 If you can run commands on my computer yourself, do the steps for me and
 tell me what you did. If a step fails, explain the error in plain words and
 fix it. At the end, tell me the single command I need to start it again
-next time, and how to stop it.</template>
+next time, and how to stop it.
+
+Then ask whether I also want to use PYQ Lens on my phone. If yes:
+- Ask if my phone and laptop are on the same home Wi-Fi. If I'm on college
+  or office Wi-Fi (which often blocks this), have me turn on my phone's
+  hotspot and connect the laptop to it instead.
+- Restart it with --host 0.0.0.0 added to the command in step 6.
+- Help me find the laptop's address (Windows: ipconfig, the IPv4 Address
+  of the Wi-Fi adapter; macOS: ipconfig getifaddr en0; Linux: hostname -I).
+- Have me open http://<that address>:8000 in the phone's browser.
+- If it doesn't load, help me set the network to Private in Windows
+  settings and allow Python through the firewall.
+- Remind me that anyone on the same network can then open it, so I should
+  only do this on networks I trust.</template>
   </body>
 </html>

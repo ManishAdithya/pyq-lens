@@ -26,6 +26,7 @@
   - [Step-by-step: Windows](#step-by-step-windows)
   - [Step-by-step: macOS and Linux](#step-by-step-macos-and-linux)
   - [Or use Docker](#or-use-docker)
+- [Use it on your phone](#use-it-on-your-phone)
 - [Using it](#using-it)
 - [Everyday use: start, stop, update, back up](#everyday-use-start-stop-update-back-up)
 - [If something goes wrong](#if-something-goes-wrong)
@@ -109,13 +110,14 @@ Then open **http://localhost:8000**. On macOS or Linux, see [the macOS and Linux
 
 ### Let an AI set it up for you
 
-Too lazy to set up? Copy the prompt below (click the copy icon at the top-right of the box) and paste it into ChatGPT, Claude, Gemini or any AI chat. It will walk you through the setup one step at a time and help if something goes wrong. If your AI can run commands on your computer (for example Claude Code, Cursor or GitHub Copilot in agent mode), it can do the whole setup for you.
+Too lazy to set up? Copy the prompt below (click the copy icon at the top-right of the box) and paste it into ChatGPT, Claude, Gemini or any AI chat. It will walk you through the setup one step at a time, help if something goes wrong, and then offer to set it up on your phone too. If your AI can run commands on your computer (for example Claude Code, Cursor or GitHub Copilot in agent mode), it can do the whole setup for you.
 
 ```text
 Help me run PYQ Lens on my own computer. It's a free, open-source app that
 reads previous-year exam papers and runs locally (it isn't hosted online).
 The code is at https://github.com/ManishAdithya/pyq-lens and the setup
-guide is in the "Set it up on your computer" section of its README.
+guide is in the "Set it up on your computer" and "Use it on your phone"
+sections of its README.
 
 Please guide me step by step. I'm not very technical, so:
 - First ask which operating system I use (Windows, macOS or Linux).
@@ -140,6 +142,19 @@ If you can run commands on my computer yourself, do the steps for me and
 tell me what you did. If a step fails, explain the error in plain words and
 fix it. At the end, tell me the single command I need to start it again
 next time, and how to stop it.
+
+Then ask whether I also want to use PYQ Lens on my phone. If yes:
+- Ask if my phone and laptop are on the same home Wi-Fi. If I'm on college
+  or office Wi-Fi (which often blocks this), have me turn on my phone's
+  hotspot and connect the laptop to it instead.
+- Restart it with --host 0.0.0.0 added to the command in step 6.
+- Help me find the laptop's address (Windows: ipconfig, the IPv4 Address
+  of the Wi-Fi adapter; macOS: ipconfig getifaddr en0; Linux: hostname -I).
+- Have me open http://<that address>:8000 in the phone's browser.
+- If it doesn't load, help me set the network to Private in Windows
+  settings and allow Python through the firewall.
+- Remind me that anyone on the same network can then open it, so I should
+  only do this on networks I trust.
 ```
 
 ### Step-by-step: Windows
@@ -223,6 +238,60 @@ The first build takes 5–10 minutes; later starts take seconds with `docker com
 
 ---
 
+## Use it on your phone
+
+PYQ Lens can't be installed on a phone by itself: the part that reads papers needs Python, which phones don't run. Instead, **set it up on your laptop first**, then open it from your phone. The phone becomes a full PYQ Lens screen, and you can upload photos straight from its camera or gallery. They're read on the laptop, so the laptop has to stay on with PYQ Lens running.
+
+The phone and the laptop need to be on the same network. Pick whichever suits you:
+
+| Your situation | What to do |
+|---|---|
+| **Home Wi-Fi** | Connect both to the same Wi-Fi. |
+| **College or office Wi-Fi** | These often stop devices from seeing each other. Use a hotspot instead (next two rows). |
+| **Your phone's hotspot** (easiest anywhere) | Turn on the hotspot on your phone and connect the laptop to it. |
+| **The laptop's hotspot** (Windows) | **Settings → Network & internet → Mobile hotspot → On**, then connect the phone to it. |
+
+A hotspot barely uses mobile data: the traffic between your phone and laptop stays on that link. PYQ Lens doesn't need the internet to read papers.
+
+**1. Start PYQ Lens so the phone can reach it.** Add `--host 0.0.0.0` to the usual start command:
+
+```powershell
+backend\.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000 --host 0.0.0.0
+```
+
+(macOS/Linux: `backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend --port 8000 --host 0.0.0.0`. Docker: in `docker-compose.yml`, change `127.0.0.1:8000:7860` to `8000:7860`, then run `docker compose up`.)
+
+If your computer asks whether to allow Python on the network, allow it (on Windows, tick **Private networks**).
+
+**2. Find the laptop's address.**
+
+| Computer | Run this | Look for |
+|---|---|---|
+| Windows | `ipconfig` | **IPv4 Address** under your Wi-Fi adapter, for example `192.168.1.23` |
+| Windows, using **its own** hotspot | (nothing to run) | Almost always `192.168.137.1` |
+| macOS | `ipconfig getifaddr en0` | The address it prints |
+| Linux | `hostname -I` | The first address |
+
+On an iPhone hotspot the address usually starts with `172.20.10.`; on an Android hotspot, with `192.168.` or `10.`.
+
+**3. Open it on the phone.** In Chrome or Safari, go to `http://<that address>:8000`, for example `http://192.168.1.23:8000`.
+
+**4. Optional: add it to your home screen.** Chrome: **⋮ → Add to Home screen**. Safari: **Share → Add to Home Screen**. It opens PYQ Lens with one tap. (The full **Install app** option only appears on the laptop itself: phones allow it only on secure `https://` sites, and a local address isn't one.)
+
+**If the phone can't open it**
+
+| Problem | Fix |
+|---|---|
+| The page doesn't load at all | Windows probably treats the network as **Public** and blocks the phone. Go to **Settings → Network & internet → Wi-Fi → (your network or hotspot) → Network profile type → Private**. |
+| Still doesn't load | Check both devices are on the same network, PYQ Lens is running with `--host 0.0.0.0`, and you typed `http://` (not `https://`) and `:8000`. |
+| On college or office Wi-Fi | Switch to your phone's hotspot (see above). |
+| It worked yesterday but not today | The laptop's address can change when it reconnects. Run `ipconfig` again and use the new address. |
+
+> [!WARNING]
+> With `--host 0.0.0.0`, **anyone on the same network** who knows the address can open your PYQ Lens; there is no sign-in. Only do this on networks you trust, such as home Wi-Fi or your own hotspot. Without `--host 0.0.0.0` (the normal start command), only the laptop itself can open it.
+
+---
+
 ## Using it
 
 A first run takes about five minutes:
@@ -259,7 +328,7 @@ This adds six made-up Operating Systems papers (2019 to 2024) with planted patte
 | **Stop it** | Press `Ctrl+C` in its window, or close the window. Your papers are saved. |
 | **Update to the latest version** | `git pull`, then `backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt` and `cd frontend; npm install; npm run build; cd ..`, then start it again. Your papers are kept. |
 | **Back up your papers** | Copy the file `backend\data\pyqlens.db`. To restore, stop PYQ Lens and put the file back. |
-| **Use it from your phone** | Start it with `--host 0.0.0.0` added to the start command, then open `http://<your computer's IP>:8000` on a phone on the same Wi-Fi. Anyone on that Wi-Fi can then open it, so only do this on a network you trust. |
+| **Use it from your phone** | Start it with `--host 0.0.0.0` added, then open `http://<your laptop's address>:8000` on the phone. Works on home Wi-Fi or a hotspot; see [Use it on your phone](#use-it-on-your-phone). |
 
 Everything PYQ Lens stores is in that one `pyqlens.db` file: the text of each paper and any cut-out diagrams, not the PDFs or photos themselves. Even 2,000 papers take only about 30–70 MB.
 
@@ -277,6 +346,7 @@ Everything PYQ Lens stores is in that one `pyqlens.db` file: the text of each pa
 | The page is blank or looks old after updating | Run `cd frontend; npm install; npm run build; cd ..`, then restart PYQ Lens and refresh the page. |
 | Photos say OCR is not available | Run `backend\.venv\Scripts\pip install -r backend\requirements-ocr.txt`, then restart PYQ Lens. |
 | Photos are slow, or the computer runs out of memory | See the OCR settings in [For developers → Settings](#settings): fewer threads, a smaller detection size, or one reading pass. |
+| The phone can't open PYQ Lens | See [If the phone can't open it](#use-it-on-your-phone): usually the network is set to Public, or college Wi-Fi blocks devices from each other (use a hotspot). |
 | Questions are split wrongly | Open the paper in the **Papers** tab and edit them. Clear, printed, well-lit pages read best. |
 
 Still stuck? Paste the error into the [AI prompt above](#let-an-ai-set-it-up-for-you), or [open an issue](https://github.com/ManishAdithya/pyq-lens/issues).
