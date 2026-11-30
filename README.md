@@ -70,6 +70,9 @@ Every subject has five tabs:
 
 ## Set it up on your computer
 
+> [!TIP]
+> ⭐ **Found PYQ Lens helpful? [Star the repository](https://github.com/ManishAdithya/pyq-lens)**, using the **Star** button at the top-right of this page. It takes one click and helps other students find it.
+
 You set it up once. After that, starting it takes one command.
 
 **What you need**

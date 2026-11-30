@@ -1548,3 +1548,77 @@ code {
 #setup .head {
   max-width: 980px;
 }
+
+/* "Star it on GitHub" bar above the setup section. */
+.star-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 56px;
+  padding: 14px 14px 14px 18px;
+  border: 1px solid rgba(184, 240, 58, 0.35);
+  border-radius: 16px;
+  background: linear-gradient(100deg, rgba(184, 240, 58, 0.12), rgba(74, 222, 128, 0.04) 60%, transparent);
+  color: var(--text-2);
+  font-size: 16px;
+  text-decoration: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.star-bar:hover {
+  border-color: var(--lime);
+  box-shadow: var(--glow);
+}
+.star-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(184, 240, 58, 0.15);
+}
+.star-ico svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--lime);
+}
+.star-bar:hover .star-ico svg {
+  animation: star-spin 0.6s ease;
+}
+@keyframes star-spin {
+  50% { transform: rotate(72deg) scale(1.2); }
+}
+.star-text {
+  flex: 1;
+}
+.star-text strong {
+  color: var(--text);
+}
+.star-btn {
+  flex: none;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--lime);
+  color: #09090b;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .star-bar {
+    flex-wrap: wrap;
+    font-size: 15px;
+  }
+  .star-text {
+    flex-basis: calc(100% - 56px);
+  }
+  .star-btn {
+    width: 100%;
+    text-align: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-bar:hover .star-ico svg {
+    animation: none;
+  }
+}
