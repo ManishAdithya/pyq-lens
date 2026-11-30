@@ -2,8 +2,10 @@
 // The page itself is plain HTML/CSS/JS; this only copies it, plus the demo
 // GIF and the logo from the main project, so they aren't stored twice in git.
 //
-// Deploy from the command line with:  node build.mjs && cd dist && vercel deploy --prod
-// (dist/.vercel, the link to the Vercel project, is kept between builds).
+// Deploying: push to main. The Vercel project is connected to the GitHub repo
+// with Root Directory = site, so it runs this script (see vercel.json) and
+// serves dist/. Pushes that don't touch site/, the demo GIF or the logo are
+// skipped by the project's Ignored Build Step.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
