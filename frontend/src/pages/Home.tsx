@@ -3,6 +3,7 @@ import { api } from '../api'
 import { navigate } from '../App'
 import Icon from '../components/Icon'
 import InstallApp from '../components/InstallApp'
+import StarBar from '../components/StarBar'
 import { Disclaimer } from '../components/common'
 import type { Subject } from '../types'
 
@@ -47,6 +48,7 @@ export default function Home({
 
   return (
     <div className="stack-lg">
+      <StarBar />
       <section className="hero">
         <div className="hero-glow" aria-hidden="true" />
         <span className="kicker">Previous year question analysis</span>
