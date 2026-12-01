@@ -2,7 +2,7 @@
 (() => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Intro, "finding repeats" (about 5.6 s). The inline script in <head> decides whether it plays.
+  // Intro, "asked 4 times" (about 5.9 s). The inline script in <head> decides whether it plays.
   const root = document.documentElement
   if (root.classList.contains('intro')) {
     try {
@@ -56,7 +56,7 @@
     }
 
     // 1. A rain of past-paper questions falls in 3D layers and freezes.
-    const Q = 'Explain the Banker’s algorithm'
+    const Q = 'Q3 (b) · 10 marks'
     const years = [2019, 2021, 2023, 2025]
     const repPos = portrait ? [[0.4, 0.2], [0.6, 0.38], [0.4, 0.62], [0.6, 0.8]] : [[0.2, 0.24], [0.75, 0.2], [0.27, 0.74], [0.74, 0.7]]
     const topics = ['Paging', 'Scheduling', 'Normalisation', 'Hashing', 'Semaphores', 'SQL joins', 'Turing machines', 'Sorting', 'Graphs', 'Caching', 'TCP', 'Trees']
@@ -81,7 +81,7 @@
     }
     // The same question, asked in four different years.
     const reps = years.map((year, k) => {
-      const q = el('ix-q ix-rep', `<span>${Q} <em>${year}</em></span>`)
+      const q = el('ix-q ix-rep', `<span><b>${year}</b>${Q}</span>`)
       q.style.zIndex = 15
       const w = q.offsetWidth
       const h = q.offsetHeight
@@ -113,7 +113,7 @@
     key(t1, cx, cy, 0.4, 0)
     a(ring, kf, { delay: t0, duration: t1 - t0, easing: 'linear' })
 
-    const counter = el('ix-count', '<b>REPEATED ×0</b><span></span>')
+    const counter = el('ix-count', '<b>ASKED 0 TIMES</b><span></span>')
     counter.style.zIndex = 21
     counter.style.top = portrait ? '40px' : '34px'
     const cb = counter.querySelector('b')
@@ -130,7 +130,7 @@
         { background: '#b8f03a', color: '#09090b', borderColor: '#b8f03a', transform: 'scale(1)', boxShadow: '0 0 22px rgba(184,240,58,.5)' },
       ], { delay: t, duration: 450, easing: 'ease-out' })
       at(t, () => {
-        cb.textContent = `REPEATED ×${k + 1}`
+        cb.textContent = `ASKED ${k + 1} TIME${k ? 'S' : ''}`
         cs.textContent = years.slice(0, k + 1).join(' · ')
         counter.animate([{ transform: 'translate(-50%, 0) scale(1.15)' }, { transform: 'translate(-50%, 0) scale(1)' }], { duration: 250, easing: 'ease-out' })
       })
@@ -149,16 +149,16 @@
       { transform: `translate(${cx - r.w / 2 + (k - 1.5) * 8}px, ${cy - r.h / 2 + (k - 1.5) * 8}px)`, opacity: 1, offset: 0.85 },
       { transform: `translate(${cx - r.w / 2}px, ${cy - r.h / 2}px)`, opacity: 0 },
     ], { delay: 3350 + k * 40, duration: 650, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }))
-    const card = el('ix-card', `<b>${Q}</b><span>asked 4 times · ${years.join(' · ')}</span>`)
+    const card = el('ix-card', `<b>Asked 4 times</b><span>${years.map((y) => `<i>${y}</i>`).join('')}</span><small>the same question, in four exams</small>`)
     card.style.zIndex = 22
     const ct = `translate(${cx - card.offsetWidth / 2}px, ${cy - card.offsetHeight / 2}px)`
     a(card, [
       { transform: `${ct} scale(.7)`, opacity: 0 },
       { transform: `${ct} scale(1.08)`, opacity: 1, offset: 0.2, easing: BACK },
       { transform: `${ct} scale(1)`, opacity: 1, offset: 0.35 },
-      { transform: `${ct} scale(1)`, opacity: 1, offset: 0.78, easing: IN },
+      { transform: `${ct} scale(1)`, opacity: 1, offset: 0.82, easing: IN },
       { transform: `${ct} scale(0)`, opacity: 0 },
-    ], { delay: 3850, duration: 1150, easing: 'linear' })
+    ], { delay: 3850, duration: 1450, easing: 'linear' })
 
     // 4. The card collapses into a flash, which opens into the website.
     const core = el('ix-core')
@@ -167,11 +167,11 @@
       { transform: `translate(${cx}px, ${cy}px) scale(0)`, opacity: 0 },
       { transform: `translate(${cx}px, ${cy}px) scale(2.2)`, opacity: 1, offset: 0.35 },
       { transform: `translate(${cx}px, ${cy}px) scale(6)`, opacity: 0 },
-    ], { delay: 4750, duration: 550, easing: 'linear' })
-    at(4850, () => root.classList.remove('intro-hold'))
+    ], { delay: 5050, duration: 550, easing: 'linear' })
+    at(5150, () => root.classList.remove('intro-hold'))
     const r = Math.hypot(innerWidth, innerHeight) / 2 + 40
-    if (window.CSS && CSS.registerProperty) a(ix, [{ '--ixr': '0px' }, { '--ixr': `${r}px` }], { delay: 4950, duration: 650, easing: INOUT })
-    else a(ix, [{ opacity: 1 }, { opacity: 0 }], { delay: 4950, duration: 650 })
+    if (window.CSS && CSS.registerProperty) a(ix, [{ '--ixr': '0px' }, { '--ixr': `${r}px` }], { delay: 5250, duration: 650, easing: INOUT })
+    else a(ix, [{ opacity: 1 }, { opacity: 0 }], { delay: 5250, duration: 650 })
 
     let finished = false
     const finish = () => {
@@ -199,7 +199,7 @@
       if (e.repeat || performance.now() - started < 400 || ['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'CapsLock'].includes(e.key)) return
       skip()
     }
-    at(5600, finish)
+    at(5900, finish)
     ix.addEventListener('click', skip)
     addEventListener('keydown', skipKey)
   }

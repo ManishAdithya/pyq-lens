@@ -1550,7 +1550,7 @@ code {
 }
 
 /* ---------------------------------------------------------------- intro
-   "Finding repeats", about 5.6 s, once per browser session (main.js plays it).
+   "Asked 4 times", about 5.9 s, once per browser session (main.js plays it).
    The scene is drawn on a fixed 1600x900 stage (900x1600 on tall screens)
    and scaled to fit, so every size below is in stage pixels. */
 @property --ixr {
@@ -1618,10 +1618,10 @@ html.intro-hold .hero .reveal {
   color: var(--text);
   border-color: #3a3a44;
 }
-.ix-q em {
-  margin-left: 6px;
-  font-style: normal;
-  opacity: 0.6;
+.ix-rep b {
+  margin-right: 14px;
+  font-size: 31px;
+  font-weight: 700;
 }
 .ix-ring {
   border-radius: 50%;
@@ -1659,21 +1659,38 @@ html.intro-hold .hero .reveal {
   white-space: nowrap;
   background: #111114;
   border: 3px solid var(--lime);
-  border-radius: 19px;
-  padding: 22px 38px;
+  border-radius: 24px;
+  padding: 34px 54px 30px;
   box-shadow: 0 0 64px rgba(184, 240, 58, 0.45);
   opacity: 0;
 }
 .ix-card b {
   display: block;
-  font: 700 38px var(--display);
-  color: var(--text);
+  font: 700 86px/1 var(--display);
+  letter-spacing: -0.02em;
+  color: transparent;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 .ix-card span {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+.ix-card i {
+  font: normal 700 24px var(--mono);
+  color: #09090b;
+  background: var(--lime);
+  padding: 6px 14px;
+  border-radius: 9px;
+}
+.ix-card small {
   display: block;
-  margin-top: 10px;
-  font: 600 22px var(--mono);
-  color: var(--lime);
+  margin-top: 16px;
+  font: 500 21px var(--font);
+  color: var(--text-2);
 }
 .ix-core {
   width: 32px;
