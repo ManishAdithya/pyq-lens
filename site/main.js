@@ -2,7 +2,7 @@
 (() => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Intro, "snap a photo" (about 5 s). The inline script in <head> decides whether it plays.
+  // Intro, "finding repeats" (about 5.6 s). The inline script in <head> decides whether it plays.
   const root = document.documentElement
   if (root.classList.contains('intro')) {
     try {
@@ -47,96 +47,131 @@
       return d
     }
 
-    const phone = stage.querySelector('.ix-phone')
-    const photo = stage.querySelector('.ix-photo')
-    const brk = stage.querySelector('.ix-brk')
-    const status = stage.querySelector('.ix-status')
-    const say = (ms, text) => at(ms, () => (status.textContent = text))
+    const rnd = (lo, hi) => lo + Math.random() * (hi - lo)
+    const svgEl = (tag, attrs, parent) => {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', tag)
+      for (const k in attrs) e.setAttribute(k, attrs[k])
+      parent.appendChild(e)
+      return e
+    }
 
-    // 1. The phone comes up and the camera focuses on a paper.
-    a(phone, [{ transform: 'translateY(900px) rotate(6deg)' }, { transform: 'none' }], { duration: 550 })
-    a(photo, [{ filter: 'blur(6px)', transform: 'rotate(-3deg) scale(1.08)' }, { filter: 'blur(0px)', transform: 'rotate(-3deg) scale(1)' }], { delay: 350, duration: 600 })
-    a(brk, [{ transform: 'scale(1.25)', opacity: 0 }, { transform: 'scale(.97)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { delay: 300, duration: 600 })
-    say(400, 'Hold steady…')
-
-    // 2. Click: the shutter and a white flash.
-    a(stage.querySelector('.ix-shut'), [{ transform: 'scale(1)' }, { transform: 'scale(.82)', offset: 0.4 }, { transform: 'scale(1)' }], { delay: 1000, duration: 250 })
-    a(stage.querySelector('.ix-flash'), [{ opacity: 0 }, { opacity: 0.95, offset: 0.15 }, { opacity: 0 }], { delay: 1080, duration: 350, easing: 'linear' })
-    a(brk, [{ opacity: 1 }, { opacity: 0 }], { delay: 1100, duration: 150, fill: 'forwards' })
-    say(1080, '')
-
-    // 3. A scan line reads the photo and boxes each question.
-    const scan = el('ix-scan', '', phone)
-    a(scan, [
-      { transform: 'translateY(0px)', opacity: 0 },
-      { transform: 'translateY(20px)', opacity: 1, offset: 0.05 },
-      { transform: 'translateY(380px)', opacity: 1, offset: 0.95 },
-      { transform: 'translateY(390px)', opacity: 0 },
-    ], { delay: 1350, duration: 900, easing: 'linear' })
-    ;[0, 2, 4, 6, 8].forEach((line, k) => {
-      const box = el('ix-box', '', phone)
-      box.style.top = `${148 + line * 26}px`
-      a(box, [{ opacity: 0, transform: 'scaleX(.6)' }, { opacity: 1, transform: 'none', offset: 0.3 }, { opacity: 1, transform: 'none', offset: 0.8 }, { opacity: 0, transform: 'none' }],
-        { delay: 1450 + k * 140, duration: 900, easing: 'linear' })
-      say(1500 + k * 140, `Reading… ${k + 1} question${k ? 's' : ''}`)
+    // 1. A rain of past-paper questions falls in 3D layers and freezes.
+    const Q = 'Explain the Banker’s algorithm'
+    const years = [2019, 2021, 2023, 2025]
+    const repPos = portrait ? [[0.4, 0.2], [0.6, 0.38], [0.4, 0.62], [0.6, 0.8]] : [[0.2, 0.24], [0.75, 0.2], [0.27, 0.74], [0.74, 0.7]]
+    const topics = ['Paging', 'Scheduling', 'Normalisation', 'Hashing', 'Semaphores', 'SQL joins', 'Turing machines', 'Sorting', 'Graphs', 'Caching', 'TCP', 'Trees']
+    const decoys = ['Explain paging · 2021', 'Explain FIFO replacement · 2022', 'Explain semaphores · 2019', 'Define a deadlock · 2024', 'Explain thrashing · 2023']
+    const FALL = 1300
+    for (let i = 0; i < 30; i++) {
+      const text = i < decoys.length ? decoys[i]
+        : [`Q${1 + (i % 8)}${i % 3 ? '' : ' (a)'} · ${topics[i % topics.length]}`, `${topics[(i * 7) % topics.length]} · ${2018 + (i % 8)}`, `Unit ${1 + (i % 5)} · ${4 + (i % 4) * 2} marks`][i % 3]
+      const z = Math.random()
+      const q = el('ix-q', `<span>${text}</span>`)
+      q.style.zIndex = Math.round(z * 10)
+      const s = 0.55 + 0.7 * z
+      const blur = (1 - z) * 5
+      const op = 0.25 + 0.6 * z
+      const x = rnd(-0.05, 0.85) * SW
+      const y = rnd(0.02, 0.95) * SH
+      const fall = SH * (0.3 + 0.5 * z)
+      const pos = (yy, o, b = blur, xx = x) => ({ transform: `translate(${xx}px, ${yy}px) scale(${s})`, opacity: o, filter: `blur(${b}px)` })
+      a(q, [pos(y - fall, 0), { ...pos(y - fall * 0.6, op), offset: 0.25 }, pos(y, op)], { duration: FALL, easing: 'cubic-bezier(.2,.6,.3,1)' })
+      a(q, [pos(y, op), pos(y, op * 0.3)], { delay: 1500, duration: 600, fill: 'forwards' })
+      a(q, [pos(y, op * 0.3), pos(y + SH * 0.5, 0, blur + 4, x + rnd(-20, 20))], { delay: 3300 + rnd(0, 250), duration: 700, easing: IN, fill: 'forwards' })
+    }
+    // The same question, asked in four different years.
+    const reps = years.map((year, k) => {
+      const q = el('ix-q ix-rep', `<span>${Q} <em>${year}</em></span>`)
+      q.style.zIndex = 15
+      const w = q.offsetWidth
+      const h = q.offsetHeight
+      const px = repPos[k][0] * SW
+      const py = repPos[k][1] * SH
+      const x = px - w / 2
+      const y = py - h / 2
+      a(q, [{ transform: `translate(${x}px, ${y - SH * 0.7}px)`, opacity: 0 }, { transform: `translate(${x}px, ${y - SH * 0.42}px)`, opacity: 0.9, offset: 0.25 },
+        { transform: `translate(${x}px, ${y}px)`, opacity: 0.9 }], { delay: k * 60, duration: FALL, easing: 'cubic-bezier(.2,.6,.3,1)' })
+      return { q, x, y, px, py, w, h }
     })
-    say(2280, '✓ 5 questions found')
 
-    // 4. The phone moves aside and the questions fly out as cards.
-    const phoneMoved = portrait ? 'translateY(-170px) scale(.62)' : 'translateX(-330px) rotate(-3deg)'
-    a(phone, [{ transform: 'none' }, { transform: phoneMoved }], { delay: 2400, duration: 450, easing: INOUT, fill: 'forwards' })
-    const qs = [
-      ['Q1', 'Explain the four conditions for deadlock.', 'Deadlocks'],
-      ['Q2', 'What is paging? Draw the page table.', 'Paging'],
-      ['Q3', 'Describe the Banker’s algorithm.', 'Deadlocks'],
-      ['Q4', 'Compare FCFS and Round Robin.', 'Scheduling'],
-      ['Q5', 'How can deadlock be prevented?', 'Deadlocks'],
-    ]
-    const from = portrait ? [350, 330] : [400, 380]
-    const cards = qs.map(([n, q, topic], k) => {
-      const card = el('ix-card', `<span><b>${n}</b>${q}</span><em>${topic}</em>`)
-      const x = portrait ? 40 : 860
-      const y = portrait ? 860 + k * 128 : 160 + k * 118
-      a(card, [{ transform: `translate(${from[0]}px, ${from[1]}px) scale(.3)`, opacity: 0 }, { transform: `translate(${x}px, ${y}px) scale(1)`, opacity: 1 }],
-        { delay: 2550 + k * 90, duration: 500, easing: 'cubic-bezier(.2,1.1,.3,1)' })
-      if (topic === 'Deadlocks') {
-        a(card, [{ borderColor: '#2c2c33', boxShadow: '0 0 0 rgba(184,240,58,0)' }, { borderColor: '#b8f03a', boxShadow: '0 0 28px -4px rgba(184,240,58,.8)' }],
-          { delay: 3150 + k * 40, duration: 300 })
-        a(card.querySelector('em'), [{ background: 'transparent', color: '#8b8b94', borderColor: '#33333b' }, { background: '#b8f03a', color: '#09090b', borderColor: '#b8f03a' }],
-          { delay: 3150 + k * 40, duration: 300 })
-      } else {
-        a(card.querySelector('span'), [{ opacity: 1 }, { opacity: 0.35 }], { delay: 3150 + k * 40, duration: 300 })
+    // 2. A lens hops to every copy; a counter keeps score and a line links each find to the last.
+    const R = 88
+    const ring = el('ix-ring')
+    Object.assign(ring.style, { width: `${2 * R}px`, height: `${2 * R}px`, marginLeft: `${-R}px`, marginTop: `${-R}px`, zIndex: 20 })
+    const t0 = 1150
+    const t1 = 3200
+    const kf = []
+    const key = (t, x, y, sc, o, easing = 'cubic-bezier(.6,0,.3,1)') => kf.push({ transform: `translate(${x}px, ${y}px) scale(${sc})`, opacity: o, offset: (t - t0) / (t1 - t0), easing })
+    key(t0, cx, cy, 0.2, 0, BACK)
+    key(1350, cx, cy, 1, 1)
+    const found = reps.map((r, k) => {
+      const t = 1600 + k * 400
+      key(t, r.px, r.py, 1.15, 1, 'ease-out')
+      key(t + 120, r.px, r.py, 1, 1)
+      return t
+    })
+    key(t1, cx, cy, 0.4, 0)
+    a(ring, kf, { delay: t0, duration: t1 - t0, easing: 'linear' })
+
+    const counter = el('ix-count', '<b>REPEATED ×0</b><span></span>')
+    counter.style.zIndex = 21
+    counter.style.top = portrait ? '40px' : '34px'
+    const cb = counter.querySelector('b')
+    const cs = counter.querySelector('span')
+    a(counter, [{ opacity: 0, transform: 'translate(-50%, -14px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { delay: 1300, duration: 300 })
+    a(counter, [{ opacity: 1 }, { opacity: 0 }], { delay: 3550, duration: 250, fill: 'forwards' })
+    const svg = svgEl('svg', { class: 'ix-links', viewBox: `0 0 ${SW} ${SH}`, width: SW, height: SH }, stage)
+    svg.style.zIndex = 14
+    reps.forEach((r, k) => {
+      const t = found[k]
+      a(r.q.firstChild, [
+        { background: '#111114', color: '#c4c4cc', borderColor: '#3a3a44', transform: 'scale(1)', boxShadow: '0 0 0 rgba(184,240,58,0)' },
+        { background: '#b8f03a', color: '#09090b', borderColor: '#b8f03a', transform: 'scale(1.18)', boxShadow: '0 0 46px rgba(184,240,58,.8)', offset: 0.4 },
+        { background: '#b8f03a', color: '#09090b', borderColor: '#b8f03a', transform: 'scale(1)', boxShadow: '0 0 22px rgba(184,240,58,.5)' },
+      ], { delay: t, duration: 450, easing: 'ease-out' })
+      at(t, () => {
+        cb.textContent = `REPEATED ×${k + 1}`
+        cs.textContent = years.slice(0, k + 1).join(' · ')
+        counter.animate([{ transform: 'translate(-50%, 0) scale(1.15)' }, { transform: 'translate(-50%, 0) scale(1)' }], { duration: 250, easing: 'ease-out' })
+      })
+      if (k) {
+        const p = reps[k - 1]
+        const line = svgEl('line', { x1: p.px, y1: p.py, x2: r.px, y2: r.py, stroke: '#b8f03a', 'stroke-width': 4, 'stroke-linecap': 'round',
+          pathLength: 1, 'stroke-dasharray': 1, filter: 'drop-shadow(0 0 8px #b8f03a)' }, svg)
+        a(line, [{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.2 }, { strokeDashoffset: 0, opacity: 1, offset: 0.8 }, { strokeDashoffset: 0, opacity: 0 }],
+          { delay: t - 250, duration: 3700 - t, easing: 'linear' })
       }
-      return { card, x, y }
     })
-    const tag = el('ix-tag', 'Deadlocks ×3 · rising ↑<small>asked in 2019, 2022, 2024 and 2025</small>')
-    const tx = portrait ? (SW - tag.offsetWidth) / 2 : 860
-    const ty = portrait ? 690 : 40
-    a(tag, [
-      { opacity: 0, transform: `translate(${tx}px, ${ty + 14}px) scale(.8)` },
-      { opacity: 1, transform: `translate(${tx}px, ${ty}px) scale(1)`, offset: 0.3, easing: BACK },
-      { opacity: 1, transform: `translate(${tx}px, ${ty}px) scale(1)`, offset: 0.8 },
-      { opacity: 0, transform: `translate(${tx}px, ${ty}px) scale(1)` },
-    ], { delay: 3200, duration: 850, easing: 'linear' })
 
-    // 5. Everything falls into one glowing point, which opens into the website.
-    cards.forEach(({ card, x, y }, k) =>
-      a(card, [{ transform: `translate(${x}px, ${y}px) scale(1)`, opacity: 1 }, { transform: `translate(${cx}px, ${cy}px) scale(0)`, opacity: 0 }],
-        { delay: 3950 + k * 30, duration: 400, easing: IN, fill: 'forwards' }))
-    const pc = portrait ? [450, 550] : [800, 450]
-    a(phone, [{ transform: phoneMoved, opacity: 1 }, { transform: `translate(${cx - pc[0]}px, ${cy - pc[1]}px) scale(0)`, opacity: 0 }],
-      { delay: 3950, duration: 400, easing: IN, fill: 'forwards' })
+    // 3. The four copies fly together and merge into one card.
+    reps.forEach((r, k) => a(r.q, [
+      { transform: `translate(${r.x}px, ${r.y}px)`, opacity: 0.9 },
+      { transform: `translate(${cx - r.w / 2 + (k - 1.5) * 8}px, ${cy - r.h / 2 + (k - 1.5) * 8}px)`, opacity: 1, offset: 0.85 },
+      { transform: `translate(${cx - r.w / 2}px, ${cy - r.h / 2}px)`, opacity: 0 },
+    ], { delay: 3350 + k * 40, duration: 650, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }))
+    const card = el('ix-card', `<b>${Q}</b><span>asked 4 times · ${years.join(' · ')}</span>`)
+    card.style.zIndex = 22
+    const ct = `translate(${cx - card.offsetWidth / 2}px, ${cy - card.offsetHeight / 2}px)`
+    a(card, [
+      { transform: `${ct} scale(.7)`, opacity: 0 },
+      { transform: `${ct} scale(1.08)`, opacity: 1, offset: 0.2, easing: BACK },
+      { transform: `${ct} scale(1)`, opacity: 1, offset: 0.35 },
+      { transform: `${ct} scale(1)`, opacity: 1, offset: 0.78, easing: IN },
+      { transform: `${ct} scale(0)`, opacity: 0 },
+    ], { delay: 3850, duration: 1150, easing: 'linear' })
+
+    // 4. The card collapses into a flash, which opens into the website.
     const core = el('ix-core')
+    core.style.zIndex = 23
     a(core, [
       { transform: `translate(${cx}px, ${cy}px) scale(0)`, opacity: 0 },
-      { transform: `translate(${cx}px, ${cy}px) scale(1.6)`, opacity: 1, offset: 0.5 },
-      { transform: `translate(${cx}px, ${cy}px) scale(.8)`, opacity: 1, offset: 0.75 },
-      { transform: `translate(${cx}px, ${cy}px) scale(3)`, opacity: 0 },
-    ], { delay: 4100, duration: 550, easing: 'linear' })
-    at(4250, () => root.classList.remove('intro-hold'))
+      { transform: `translate(${cx}px, ${cy}px) scale(2.2)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${cx}px, ${cy}px) scale(6)`, opacity: 0 },
+    ], { delay: 4750, duration: 550, easing: 'linear' })
+    at(4850, () => root.classList.remove('intro-hold'))
     const r = Math.hypot(innerWidth, innerHeight) / 2 + 40
-    if (window.CSS && CSS.registerProperty) a(ix, [{ '--ixr': '0px' }, { '--ixr': `${r}px` }], { delay: 4350, duration: 650, easing: INOUT })
-    else a(ix, [{ opacity: 1 }, { opacity: 0 }], { delay: 4350, duration: 650 })
+    if (window.CSS && CSS.registerProperty) a(ix, [{ '--ixr': '0px' }, { '--ixr': `${r}px` }], { delay: 4950, duration: 650, easing: INOUT })
+    else a(ix, [{ opacity: 1 }, { opacity: 0 }], { delay: 4950, duration: 650 })
 
     let finished = false
     const finish = () => {
@@ -164,7 +199,7 @@
       if (e.repeat || performance.now() - started < 400 || ['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'CapsLock'].includes(e.key)) return
       skip()
     }
-    at(5000, finish)
+    at(5600, finish)
     ix.addEventListener('click', skip)
     addEventListener('keydown', skipKey)
   }
