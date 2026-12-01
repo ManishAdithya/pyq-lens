@@ -27,10 +27,40 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
     />
     <link rel="stylesheet" href="/styles.css" />
+    <script>
+      // Show the intro (main.js plays it) once per browser session, never with reduced motion.
+      // ?intro forces it. If main.js never runs, the page is released after 8 s.
+      ;(function () {
+        try {
+          var force = /[?&]intro(=|&|$)/.test(location.search)
+          var seen = sessionStorage.getItem('pyq-intro')
+          if (force || (!seen && !matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+            var root = document.documentElement
+            root.classList.add('intro', 'intro-hold')
+            setTimeout(function () { root.classList.remove('intro', 'intro-hold') }, 8000)
+          }
+        } catch (e) {}
+      })()
+    </script>
     <script src="/main.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
+
+    <!-- ========================================================== intro -->
+    <div class="ix" id="intro">
+      <div class="ix-stage" id="ix-stage" aria-hidden="true">
+        <div class="ix-phone">
+          <div class="ix-notch"></div>
+          <div class="ix-photo"><i class="h"></i><i style="width:90%"></i><i style="width:70%"></i><i style="width:85%"></i><i style="width:60%"></i><i style="width:95%"></i><i style="width:75%"></i><i style="width:80%"></i><i style="width:65%"></i><i style="width:70%"></i></div>
+          <div class="ix-brk"><b></b><b></b><b></b><b></b></div>
+          <div class="ix-status"></div>
+          <div class="ix-shut"></div>
+          <div class="ix-flash"></div>
+        </div>
+      </div>
+      <button class="ix-skip" type="button">Skip intro</button>
+    </div>
 
     <!-- ============================================================ nav -->
     <header class="nav" id="nav">
