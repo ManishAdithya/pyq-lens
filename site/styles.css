@@ -1550,7 +1550,7 @@ code {
 }
 
 /* ---------------------------------------------------------------- intro
-   "Asked 4 times", about 5.9 s, once per browser session (main.js plays it).
+   "Asked 4 times", about 6 s, once per browser session (main.js plays it).
    The scene is drawn on a fixed 1600x900 stage (900x1600 on tall screens)
    and scaled to fit, so every size below is in stage pixels. */
 @property --ixr {
@@ -1654,43 +1654,18 @@ html.intro-hold .hero .reveal {
   overflow: visible;
   pointer-events: none;
 }
-.ix-card {
-  text-align: center;
-  white-space: nowrap;
-  background: #111114;
-  border: 3px solid var(--lime);
-  border-radius: 24px;
-  padding: 34px 54px 30px;
-  box-shadow: 0 0 64px rgba(184, 240, 58, 0.45);
-  opacity: 0;
-}
-.ix-card b {
-  display: block;
-  font: 700 86px/1 var(--display);
-  letter-spacing: -0.02em;
-  color: transparent;
-  background: var(--grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-.ix-card span {
+.ix-years {
   display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 22px;
+  gap: 14px;
+  white-space: nowrap;
 }
-.ix-card i {
-  font: normal 700 24px var(--mono);
+.ix-years i {
+  font: normal 700 30px var(--mono);
   color: #09090b;
   background: var(--lime);
-  padding: 6px 14px;
-  border-radius: 9px;
-}
-.ix-card small {
-  display: block;
-  margin-top: 16px;
-  font: 500 21px var(--font);
-  color: var(--text-2);
+  padding: 7px 18px;
+  border-radius: 10px;
+  box-shadow: 0 0 26px rgba(184, 240, 58, 0.45);
 }
 .ix-core {
   width: 32px;

@@ -2,7 +2,7 @@
 (() => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Intro, "asked 4 times" (about 5.9 s). The inline script in <head> decides whether it plays.
+  // Intro, "asked 4 times" (about 6 s). The inline script in <head> decides whether it plays.
   const root = document.documentElement
   if (root.classList.contains('intro')) {
     try {
@@ -119,7 +119,6 @@
     const cb = counter.querySelector('b')
     const cs = counter.querySelector('span')
     a(counter, [{ opacity: 0, transform: 'translate(-50%, -14px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { delay: 1300, duration: 300 })
-    a(counter, [{ opacity: 1 }, { opacity: 0 }], { delay: 3550, duration: 250, fill: 'forwards' })
     const svg = svgEl('svg', { class: 'ix-links', viewBox: `0 0 ${SW} ${SH}`, width: SW, height: SH }, stage)
     svg.style.zIndex = 14
     reps.forEach((r, k) => {
@@ -143,35 +142,57 @@
       }
     })
 
-    // 3. The four copies fly together and merge into one card.
+    // 3. The counter glides to the centre and grows; a box draws itself around it and the years pop in below.
+    const S2 = 1.7
+    const bw = cb.offsetWidth
+    const bh = cb.offsetHeight
+    const top = parseFloat(counter.style.top)
+    const midY = cy - 45 // centre of the counter once it has moved
+    const dy = midY - top - (bh * S2) / 2
+    counter.style.transformOrigin = '50% 0'
     reps.forEach((r, k) => a(r.q, [
       { transform: `translate(${r.x}px, ${r.y}px)`, opacity: 0.9 },
-      { transform: `translate(${cx - r.w / 2 + (k - 1.5) * 8}px, ${cy - r.h / 2 + (k - 1.5) * 8}px)`, opacity: 1, offset: 0.85 },
-      { transform: `translate(${cx - r.w / 2}px, ${cy - r.h / 2}px)`, opacity: 0 },
+      { transform: `translate(${cx - r.w / 2}px, ${midY - r.h / 2}px) scale(.6)`, opacity: 0 },
     ], { delay: 3350 + k * 40, duration: 650, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }))
-    const card = el('ix-card', `<b>Asked 4 times</b><span>${years.map((y) => `<i>${y}</i>`).join('')}</span><small>the same question, in four exams</small>`)
-    card.style.zIndex = 22
-    const ct = `translate(${cx - card.offsetWidth / 2}px, ${cy - card.offsetHeight / 2}px)`
-    a(card, [
-      { transform: `${ct} scale(.7)`, opacity: 0 },
-      { transform: `${ct} scale(1.08)`, opacity: 1, offset: 0.2, easing: BACK },
-      { transform: `${ct} scale(1)`, opacity: 1, offset: 0.35 },
-      { transform: `${ct} scale(1)`, opacity: 1, offset: 0.82, easing: IN },
-      { transform: `${ct} scale(0)`, opacity: 0 },
-    ], { delay: 3850, duration: 1450, easing: 'linear' })
+    a(cs, [{ opacity: 1 }, { opacity: 0 }], { delay: 3400, duration: 200, fill: 'forwards' })
+    a(counter, [{ transform: 'translate(-50%, 0) scale(1)' }, { transform: `translate(-50%, ${dy}px) scale(${S2})` }],
+      { delay: 3450, duration: 700, easing: INOUT, fill: 'forwards' })
+    const yrs = el('ix-years', years.map((y) => `<i>${y}</i>`).join(''))
+    yrs.style.zIndex = 22
+    const yw = yrs.offsetWidth
+    const yh = yrs.offsetHeight
+    const yTop = midY + (bh * S2) / 2 + 34
+    yrs.style.transform = `translate(${cx - yw / 2}px, ${yTop}px)`
+    yrs.querySelectorAll('i').forEach((tag, k) =>
+      a(tag, [{ opacity: 0, transform: 'translateY(14px) scale(.6)' }, { opacity: 1, transform: 'none' }], { delay: 4450 + k * 120, duration: 380, easing: BACK }))
+    const boxW = Math.max(bw * S2, yw) + 110
+    const boxTop = midY - (bh * S2) / 2 - 38
+    const boxH = yTop + yh + 38 - boxTop
+    const frame = svgEl('svg', { class: 'ix-links', viewBox: `0 0 ${SW} ${SH}`, width: SW, height: SH }, stage)
+    frame.style.zIndex = 19
+    frame.style.transformOrigin = `${cx}px ${midY}px`
+    const box = svgEl('rect', { x: cx - boxW / 2, y: boxTop, width: boxW, height: boxH, rx: 26, fill: '#111114', 'fill-opacity': 0,
+      stroke: '#b8f03a', 'stroke-width': 3, pathLength: 1, 'stroke-dasharray': 1, filter: 'drop-shadow(0 0 14px rgba(184,240,58,.7))' }, frame)
+    a(box, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { delay: 4100, duration: 500, easing: 'cubic-bezier(.5,0,.3,1)' })
+    a(box, [{ fillOpacity: 0 }, { fillOpacity: 0.92 }], { delay: 4250, duration: 400 })
 
-    // 4. The card collapses into a flash, which opens into the website.
+    // 4. It all collapses into a flash, which opens into the website.
+    const shrink = { delay: 5200, duration: 320, easing: IN, fill: 'forwards' }
+    a(counter, [{ transform: `translate(-50%, ${dy}px) scale(${S2})`, opacity: 1 }, { transform: `translate(-50%, ${dy + (bh * S2) / 2}px) scale(0)`, opacity: 0 }], shrink)
+    a(frame, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.2)', opacity: 0 }], shrink)
+    yrs.style.transformOrigin = `${yw / 2}px ${midY - yTop}px`
+    a(yrs, [{ transform: `translate(${cx - yw / 2}px, ${yTop}px) scale(1)`, opacity: 1 }, { transform: `translate(${cx - yw / 2}px, ${yTop}px) scale(.2)`, opacity: 0 }], shrink)
     const core = el('ix-core')
     core.style.zIndex = 23
     a(core, [
-      { transform: `translate(${cx}px, ${cy}px) scale(0)`, opacity: 0 },
-      { transform: `translate(${cx}px, ${cy}px) scale(2.2)`, opacity: 1, offset: 0.35 },
-      { transform: `translate(${cx}px, ${cy}px) scale(6)`, opacity: 0 },
-    ], { delay: 5050, duration: 550, easing: 'linear' })
-    at(5150, () => root.classList.remove('intro-hold'))
+      { transform: `translate(${cx}px, ${midY}px) scale(0)`, opacity: 0 },
+      { transform: `translate(${cx}px, ${midY}px) scale(2.2)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${cx}px, ${midY}px) scale(6)`, opacity: 0 },
+    ], { delay: 5350, duration: 550, easing: 'linear' })
+    at(5450, () => root.classList.remove('intro-hold'))
     const r = Math.hypot(innerWidth, innerHeight) / 2 + 40
-    if (window.CSS && CSS.registerProperty) a(ix, [{ '--ixr': '0px' }, { '--ixr': `${r}px` }], { delay: 5250, duration: 650, easing: INOUT })
-    else a(ix, [{ opacity: 1 }, { opacity: 0 }], { delay: 5250, duration: 650 })
+    if (window.CSS && CSS.registerProperty) a(ix, [{ '--ixr': '0px' }, { '--ixr': `${r}px` }], { delay: 5550, duration: 650, easing: INOUT })
+    else a(ix, [{ opacity: 1 }, { opacity: 0 }], { delay: 5550, duration: 650 })
 
     let finished = false
     const finish = () => {
@@ -199,7 +220,7 @@
       if (e.repeat || performance.now() - started < 400 || ['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'CapsLock'].includes(e.key)) return
       skip()
     }
-    at(5900, finish)
+    at(6200, finish)
     ix.addEventListener('click', skip)
     addEventListener('keydown', skipKey)
   }
