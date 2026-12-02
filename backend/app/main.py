@@ -5,6 +5,9 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+import secrets
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
@@ -22,7 +25,7 @@ from . import analysis
 from .config import FRONTEND_DIST, MAX_PAGES, MAX_UPLOAD_MB
 from .db import Figure, Paper, Question, SessionLocal, Subject, init_db
 from .figures import MARKER_RE as FIG_MARKER
-from .extract import ExtractError, extract_file, ocr_available, ocr_engine
+from .extract import ExtractError, extract_file, extract_pdf_page, ocr_available, ocr_engine, open_pdf, pdf_page_preview
 from .pages import drop_overlap_duplicates, group_pages, order_pages
 from .splitter import split_questions
 from .wordfix import build_vocab, fix_spacing, looks_run_together
@@ -298,8 +301,13 @@ def _decode_figures(items: dict[str, str]) -> dict[str, bytes]:
 # 3. POST /papers/from-pages once per paper the user confirms.
 
 
+MAX_PDF_PAGES = MAX_PAGES * 5  # a PDF can hold several papers
+
+
 class GroupIn(BaseModel):
-    texts: list[str] = Field(min_length=1, max_length=MAX_PAGES * 3)
+    texts: list[str] = Field(min_length=1, max_length=MAX_PDF_PAGES * 2)
+    # Which PDF each page came from (its token from /pdf), or null for a photo.
+    sources: list[str | None] = Field(default_factory=list, max_length=MAX_PDF_PAGES * 2)
 
 
 class PagesIn(BaseModel):
@@ -323,6 +331,10 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
         extracted = await run_in_threadpool(extract_file, file.filename or "upload", data)
     except ExtractError as exc:
         raise HTTPException(422, str(exc)) from exc
+    return _page_result(db, subject_id, extracted)
+
+
+def _page_result(db: Session, subject_id: int, extracted) -> dict:
     text = extracted.text
     if extracted.ocr_used and looks_run_together(text):
         # Only text that lost its spaces needs the subject's words as a
@@ -342,7 +354,69 @@ async def read_page(subject_id: int, file: UploadFile = File(...), db: Session =
 @app.post("/api/group")
 def group(body: GroupIn) -> dict:
     """Suggest which page texts belong to which paper (nothing is saved)."""
-    return group_pages(body.texts)
+    return group_pages(body.texts, body.sources)
+
+
+# PDFs that may hold several papers are read like a pile of photos: /pdf keeps
+# the file in memory and returns a preview of each page, then /pdf/{token}/{n}
+# reads one page at a time so the screen can show progress.
+_PDFS: "OrderedDict[str, tuple[float, bytes]]" = OrderedDict()
+_PDFS_LOCK = threading.Lock()
+_PDF_KEEP, _PDF_TTL = 8, 2 * 3600
+
+
+def _pdf_bytes(token: str) -> bytes:
+    with _PDFS_LOCK:
+        now = time.time()
+        for key in [k for k, (t, _) in _PDFS.items() if now - t > _PDF_TTL]:
+            del _PDFS[key]
+        if token not in _PDFS:
+            raise HTTPException(404, "This PDF is no longer open. Add it again.")
+        _PDFS.move_to_end(token)
+        return _PDFS[token][1]
+
+
+def _pdf_previews(data: bytes) -> list[str]:
+    doc = open_pdf(data)
+    try:
+        if doc.page_count > MAX_PDF_PAGES:
+            raise ExtractError(f"This PDF has {doc.page_count} pages; the most is {MAX_PDF_PAGES}.")
+        if doc.page_count == 0:
+            raise ExtractError("This PDF has no pages.")
+        return ["data:image/jpeg;base64," + base64.b64encode(pdf_page_preview(page)).decode() for page in doc]
+    finally:
+        doc.close()
+
+
+@app.post("/api/subjects/{subject_id}/pdf")
+async def open_pdf_pages(subject_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)) -> dict:
+    """Keep a PDF for page-by-page reading and return a preview of each page."""
+    _get(db, Subject, subject_id, shallow=True)
+    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
+    try:
+        previews = await run_in_threadpool(_pdf_previews, data)
+    except ExtractError as exc:
+        raise HTTPException(422, f"{file.filename}: {exc}") from exc
+    token = secrets.token_hex(8)
+    with _PDFS_LOCK:
+        _PDFS[token] = (time.time(), data)
+        while len(_PDFS) > _PDF_KEEP:
+            _PDFS.popitem(last=False)
+    return {"token": token, "pages": previews}
+
+
+@app.post("/api/subjects/{subject_id}/pdf/{token}/{page}")
+async def read_pdf_page(subject_id: int, token: str, page: int, db: Session = Depends(get_db)) -> dict:
+    """Read one page (0-based) of a PDF opened with /pdf, without saving anything."""
+    _get(db, Subject, subject_id, shallow=True)
+    data = _pdf_bytes(token)
+    try:
+        extracted = await run_in_threadpool(extract_pdf_page, data, page)
+    except ExtractError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return _page_result(db, subject_id, extracted)
 
 
 @app.post("/api/subjects/{subject_id}/papers/from-pages", status_code=201)

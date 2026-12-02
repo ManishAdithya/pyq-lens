@@ -1758,6 +1758,19 @@ tr.detail td {
   background: var(--grad);
   transition: width 0.3s ease;
 }
+/* No count to show yet (opening a PDF): a segment slides along instead. */
+.progress-fill.indeterminate {
+  width: 35%;
+  animation: progress-slide 1.1s ease-in-out infinite;
+}
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
 .thumb-strip {
   display: flex;
   flex-wrap: wrap;

@@ -469,28 +469,61 @@ def _ocr_page(page: "fitz.Page") -> str:
 # ------------------------------------------------------------------ files
 
 
-def extract_pdf(data: bytes) -> ExtractResult:
+def open_pdf(data: bytes) -> "fitz.Document":
     try:
-        doc = fitz.open(stream=data, filetype="pdf")
+        return fitz.open(stream=data, filetype="pdf")
     except Exception as exc:  # PyMuPDF raises several unrelated types
         raise ExtractError("This file could not be opened as a PDF.") from exc
 
+
+def _pdf_page_text(page: "fitz.Page", can_ocr: bool) -> tuple[str, bool, bool]:
+    """(text, ocr_used, skipped): the page's text layer, or OCR when it has none."""
+    text = page.get_text("text")
+    if len(text.strip()) >= _MIN_TEXT_CHARS:
+        return text, False, False
+    if can_ocr:
+        return _ocr_page(page), True, False
+    return text, False, True
+
+
+def pdf_page_preview(page: "fitz.Page", side: int = 700) -> bytes:
+    """A small JPEG of the page, for checking which paper it belongs to."""
+    from PIL import Image
+
+    longest = max(page.rect.width, page.rect.height) or 1
+    zoom = side / longest
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    image = Image.frombytes("RGB" if pix.n >= 3 else "L", (pix.width, pix.height), pix.samples)
+    buf = io.BytesIO()
+    image.convert("RGB").save(buf, "JPEG", quality=70)
+    return buf.getvalue()
+
+
+def extract_pdf_page(data: bytes, number: int) -> ExtractResult:
+    """Read one page (0-based) of a PDF."""
+    doc = open_pdf(data)
+    try:
+        if not 0 <= number < doc.page_count:
+            raise ExtractError("That page is not in this PDF.")
+        text, ocr_used, skipped = _pdf_page_text(doc[number], ocr_available())
+    finally:
+        doc.close()
+    warnings = ["This page looks scanned, but OCR isn't set up on this server, so it was skipped."] if skipped else []
+    return ExtractResult(text=text, pages=1, ocr_used=ocr_used, warnings=warnings)
+
+
+def extract_pdf(data: bytes) -> ExtractResult:
+    doc = open_pdf(data)
     result = ExtractResult(text="", pages=doc.page_count)
     can_ocr = ocr_available()
     skipped_scans = 0
     parts: list[str] = []
 
     for page in doc:
-        text = page.get_text("text")
-        if len(text.strip()) >= _MIN_TEXT_CHARS:
-            parts.append(text)
-            continue
-        if can_ocr:
-            parts.append(_ocr_page(page))
-            result.ocr_used = True
-        else:
-            skipped_scans += 1
-            parts.append(text)
+        text, ocr_used, skipped = _pdf_page_text(page, can_ocr)
+        parts.append(text)
+        result.ocr_used = result.ocr_used or ocr_used
+        skipped_scans += skipped
 
     doc.close()
     if skipped_scans:

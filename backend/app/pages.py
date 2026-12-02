@@ -187,7 +187,9 @@ def _fit(page: dict, group: dict) -> float:
     if group["ended"]:
         score -= 6  # the paper already reached "End of Question Paper"
     if page["first_q"] is not None:
-        if page["first_q"] <= group["last"]:
+        if page["first_q"] <= 2 and group["last"] >= 3:
+            score -= 10  # numbering starts again: this is another paper
+        elif page["first_q"] <= group["last"]:
             score -= 4  # its numbering would go backwards
         elif page["first_q"] == group["last"] + 1:
             score += 4
@@ -203,14 +205,90 @@ def _fit(page: dict, group: dict) -> float:
     return score
 
 
-def group_pages(texts: list[str]) -> dict:
+def _reads_in_order(infos: list[dict]) -> bool:
+    """Do these PDF pages read in order: every page either starts an exam
+    (a header, or numbering back at 1-2) or carries the numbering on?"""
+    last = 0
+    for n, p in enumerate(infos):
+        q = p["first_q"]
+        if p["is_header"]:
+            last = p["last_q"] or 0
+        elif q is None:
+            continue
+        elif n == 0 and q > 2:
+            return False  # starts in the middle of a paper
+        elif q > last or (q <= 2 and last >= 3):
+            last = max(q, p["last_q"] or q) if q > last else (p["last_q"] or q)
+        else:
+            return False
+    return True
+
+
+def split_pdf(infos: list[dict]) -> list[list[int]]:
+    """Cut the pages of one in-order PDF into exam papers, keeping their order.
+
+    A new paper starts at a page with an exam header, or where the question
+    numbers start again from 1 or 2 (a paper whose header was not read); the
+    first page of a paper found by numbering alone is marked "guessed".
+    Returns lists of positions in `infos`.
+    """
+    groups: list[list[int]] = []
+    last = 0
+    ended = False
+    for n, p in enumerate(infos):
+        restart = p["first_q"] is not None and p["first_q"] <= 2 and last >= 3
+        if not groups or (p["is_header"] and (last or ended)) or restart or (ended and p["first_q"] is not None):
+            if groups and not p["is_header"]:
+                p["guessed"] = True
+            groups.append([n])
+            last, ended = 0, False
+        else:
+            groups[-1].append(n)
+        last = max(last, p["last_q"] or 0)
+        ended = ended or p["ends"]
+    return groups
+
+
+def _new_group(p: dict) -> dict:
+    return {
+        "label": p["label"], "year": p["year"], "pages": [p["index"]],
+        "last": p["last_q"] or 0, "ended": p["ends"], "q_style": p["q_style"],
+        "co_spaced": p["co_spaced"], "total": p["page_of"][1] if p["page_of"] else None,
+        "max": p["max_marks"], "marks": p["marks"],
+    }
+
+
+def group_pages(texts: list[str], sources: list[str | None] | None = None) -> dict:
     """Suggest how a batch of page texts splits into papers.
+
+    `sources` names the PDF each page came from (None for a photo). A PDF
+    whose pages read in order (each page continues the numbering or starts a
+    new exam) is cut where each exam begins and keeps its page order. Photos,
+    and PDFs whose pages are jumbled (scanner apps save a pile of photos in
+    any order), are matched up: a page with an exam header starts a paper, a
+    page whose numbering starts again at question 1 starts one too (its header
+    was not read), and every other page joins the paper whose numbering it
+    continues.
 
     Returns {"pages": [info...], "groups": [{label, year, pages: [index...]}]}.
     Each page info gets "duplicate_of" (index or None) and "guessed" (True
     when its paper was a guess the user should check).
     """
+    sources = list(sources or []) + [None] * max(0, len(texts) - len(sources or []))
     pages = [page_info(t) | {"index": i, "duplicate_of": None, "guessed": False} for i, t in enumerate(texts)]
+
+    # PDFs that read in order are cut at each new exam and kept as they are.
+    fixed: list[dict] = []
+    in_order: set[int] = set()
+    for src in dict.fromkeys(s for s in sources[: len(texts)] if s):
+        idx = [i for i, s in enumerate(sources[: len(texts)]) if s == src]
+        infos = [pages[i] for i in idx]
+        if not _reads_in_order(infos):
+            continue
+        in_order.update(idx)
+        for part in split_pdf(infos):
+            head = next((infos[n] for n in part if infos[n]["is_header"]), None)
+            fixed.append({"label": head["label"] if head else "", "year": head["year"] if head else None, "pages": [idx[n] for n in part]})
 
     # Repeat shots of the same page: keep the shot that read best (most
     # questions, then most text), mark the others as its duplicates.
@@ -220,28 +298,26 @@ def group_pages(texts: list[str]) -> dict:
         return (len(split_questions(texts[i], infer=False)), len(texts[i]))
 
     kept: list[int] = []
-    for i in sorted(range(len(texts)), key=quality, reverse=True):
+    for i in sorted((i for i in range(len(texts)) if i not in in_order), key=quality, reverse=True):
         twin = next((k for k in kept if similarity(texts[i], texts[k]) >= 0.55), None)
         if twin is None:
             kept.append(i)
         else:
             pages[i]["duplicate_of"] = twin
 
-    live = [p for p in pages if p["duplicate_of"] is None]
-    headers = [p for p in live if p["is_header"]]
-    if not headers:
+    live = [p for p in pages if p["duplicate_of"] is None and p["index"] not in in_order]
+    starts = [p for p in live if p["is_header"]]
+    if not starts:
+        # No header read at all: the first page that holds question 1 starts a paper.
+        first = next((p for p in live if p["first_q"] == 1), None)
+        starts = [first] if first else []
+    if not live:
+        groups = []
+    elif not starts:
         groups = [{"label": "", "year": None, "pages": [p["index"] for p in live]}]
     else:
-        groups = [
-            {
-                "label": h["label"], "year": h["year"], "pages": [h["index"]],
-                "last": h["last_q"] or 0, "ended": h["ends"], "q_style": h["q_style"],
-                "co_spaced": h["co_spaced"], "total": h["page_of"][1] if h["page_of"] else None,
-                "max": h["max_marks"], "marks": h["marks"],
-            }
-            for h in headers
-        ]
-        rest = [p for p in live if not p["is_header"]]
+        groups = [_new_group(h) for h in starts]
+        rest = [p for p in live if p not in starts]
         # Place the most certain page first, then re-score: each placement
         # moves a paper's "last question" on, which informs the next choice.
         while rest:
@@ -253,6 +329,12 @@ def group_pages(texts: list[str]) -> dict:
                 if best is None or key > best[0]:
                     best = (key, p, groups[scores[0][1]], margin)
             (top, _, _), p, g, margin = best
+            rest.remove(p)
+            if top < 0 and p["first_q"] in (1, 2):
+                # Fits nowhere and starts at question 1: a paper whose header was missed.
+                p["guessed"] = True
+                groups.append(_new_group(p) | {"label": "", "year": None})
+                continue
             p["guessed"] = top < 3 or margin < 3
             g["pages"].append(p["index"])
             g["last"] = max(g["last"], p["last_q"] or 0)
@@ -262,12 +344,13 @@ def group_pages(texts: list[str]) -> dict:
                 g[key] = g[key] if g[key] is not None else p[key]
             if g["total"] is None and p["page_of"]:
                 g["total"] = p["page_of"][1]
-            rest.remove(p)
         for g in groups:
             for key in ("last", "ended", "q_style", "co_spaced", "total", "max", "marks"):
                 g.pop(key, None)
 
-    # Header page first, then by question number, then by photo order.
+    # Header page first, then by question number, then by upload / page order.
     for g in groups:
         g["pages"].sort(key=lambda i: (not pages[i]["is_header"], pages[i]["first_q"] is None, pages[i]["first_q"] or 0, i))
+    groups += fixed
+    groups.sort(key=lambda g: min(g["pages"]))
     return {"pages": pages, "groups": groups}

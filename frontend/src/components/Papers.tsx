@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { Paper, Question } from '../types'
-import { hasUnsaved, startBatch, useBatch } from '../batchStore'
+import { guessFromName, hasUnsaved, isImage, isPdf, startBatch, useBatch } from '../batchStore'
 import PhotoBatch from './PhotoBatch'
 import { Figures } from './common'
 
@@ -11,27 +11,6 @@ interface Pending {
   label: string
   status: 'waiting' | 'uploading' | 'done' | 'error'
   message?: string
-}
-
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-const IMAGE_RE = /\.(png|jpe?g|webp|tiff?|bmp|heic)$/i
-
-const isImage = (f: File) => IMAGE_RE.test(f.name) || f.type.startsWith('image/')
-
-// "OS_May_2023_endsem.pdf" -> year 2023, label "May 2023".
-// Dates that cameras and WhatsApp put in file names ("WhatsApp Image 2026-11-27",
-// "IMG_20261127_101500") are when the photo was taken, not the exam year, so
-// they are removed before guessing.
-function guessFromName(name: string): { year: string; label: string } {
-  const cleaned = name
-    .replace(/(19|20)\d{2}[-_.](0?[1-9]|1[0-2])[-_.]\d{1,2}/g, ' ')
-    .replace(/(19|20)\d{2}(0[1-9]|1[0-2])\d{2}([_-]?\d{4,6})?/g, ' ')
-    .replace(/whatsapp|img|image|photo|scan|screenshot/gi, ' ')
-  const year = cleaned.match(/(19|20)\d{2}/)?.[0] ?? ''
-  const lower = cleaned.toLowerCase()
-  const month = MONTHS.find((m) => new RegExp(`(^|[^a-z])${m}`).test(lower))
-  const label = month && year ? `${month[0].toUpperCase()}${month.slice(1)} ${year}` : year
-  return { year, label }
 }
 
 export default function Papers({
@@ -85,18 +64,19 @@ export default function Papers({
   function addFiles(files: FileList | File[]) {
     // Name order = capture order for phone photos, which is usually page order.
     const added = Array.from(files).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-    const images = added.filter(isImage)
-    const others = added.filter((f) => !isImage(f))
-    if (images.length) {
-      // Photos go through "read, sort into papers, review". A new pick replaces
-      // an unsaved batch (after asking), so the screen never mixes two piles.
+    // Photos and PDFs go through "read, sort into papers, review": a PDF may
+    // hold several exams, which are split into separate papers to check.
+    const pages = added.filter((f) => isImage(f) || isPdf(f))
+    const others = added.filter((f) => !isImage(f) && !isPdf(f))
+    if (pages.length) {
+      // A new pick replaces an unsaved batch (after asking), so the screen never mixes two piles.
       if (
         hasUnsaved(batch) &&
-        !window.confirm('You have photos that are not saved yet. Replace them with the new ones?')
+        !window.confirm('You have pages that are not saved yet. Replace them with the new ones?')
       ) {
         return
       }
-      startBatch(subjectId, images)
+      startBatch(subjectId, pages)
     }
     if (others.length) {
       const list = others.map((file) => ({ file, ...guessFromName(file.name), status: 'waiting' as const }))
@@ -184,8 +164,8 @@ export default function Papers({
         >
           <strong>Drop PDFs or photos here, or click to choose</strong>
           <span className="muted small">
-            Photos of several papers at once are fine: they are read and sorted into papers for you to check. PDFs and .txt
-            files too, up to 15 MB each.
+            Several papers at once are fine, as photos or in one PDF: they are read and split into papers for you to check.
+            .txt files too, up to 15 MB each.
           </span>
           <input
             ref={inputRef}

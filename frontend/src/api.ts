@@ -64,13 +64,22 @@ export const api = {
 
   analysis: (subjectId: number) => request<Analysis>('GET', `/subjects/${subjectId}/analysis`),
 
-  // Photo batches: read each photo, get a suggested split into papers, save each paper.
+  // Batches of photos and PDF pages: read each one, get a suggested split into papers, save each paper.
   readPage: (subjectId: number, file: File) => {
     const form = new FormData()
     form.append('file', file)
     return request<PageRead>('POST', `/subjects/${subjectId}/read`, form)
   },
-  groupPages: (texts: string[]) => request<BatchGrouping>('POST', '/group', { texts }),
+  // A PDF that may hold several papers: keep it on the server, get a preview of each page, read one page at a time.
+  openPdf: (subjectId: number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<{ token: string; pages: string[] }>('POST', `/subjects/${subjectId}/pdf`, form)
+  },
+  readPdfPage: (subjectId: number, token: string, page: number) =>
+    request<PageRead>('POST', `/subjects/${subjectId}/pdf/${token}/${page}`),
+  groupPages: (texts: string[], sources: (string | null)[] = []) =>
+    request<BatchGrouping>('POST', '/group', { texts, sources }),
   paperFromPages: (
     subjectId: number,
     body: {

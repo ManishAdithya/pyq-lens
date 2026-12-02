@@ -50,6 +50,8 @@ Each paper is split into numbered questions with their marks: `Q1`, `1.`, `1(a)`
 
 **A pile of photos at once.** Drop in every photo you have, even from several different papers. PYQ Lens reads them one by one with a progress bar, then sorts them into papers using each page's exam header (name, month, year), the question numbering and the print style. Photos you already uploaded are skipped. You see thumbnails of every paper, can move a page, fix the year or the order, and then save. Reading carries on in the background while you look at other tabs.
 
+**One PDF with several exams.** A PDF can hold one exam or a whole collection (say, five years of end-sems in one file). PYQ Lens reads it page by page and splits it into one paper per exam: a page with an exam header starts a new paper, and so does a page where the numbering starts again at question 1. If the pages are in order, each paper keeps them in that order; if they're jumbled (scanner apps often save a pile of photos in any order), they're matched up like photos. Either way you get the same review screen, with a thumbnail of every page, before anything is saved.
+
 ### It shows you the patterns
 
 Every subject has five tabs:
@@ -301,8 +303,8 @@ A first run takes about five minutes:
 
 1. **Create a subject.** On the home page, click **New subject**, type its name (for example *Operating Systems*) and optionally its code, and click **Create and upload papers**.
 2. **Add papers.** Drop files onto **Drop PDFs or photos here**, or click it to choose them.
-   - **PDFs:** the year and label are filled in from the file name (for example `OS_2023_May.pdf` becomes *May 2023*). Check them and click **Upload**.
-   - **Photos:** select all the photos at once. After they're read, check each paper's **Exam year** and the pages marked **Check**, then click **Save**.
+   - **PDFs and photos:** select them all at once. Each PDF is split into one paper per exam it contains. After the pages are read, check each paper's **Exam year** (taken from its exam header, or from the file name, so `OS_2023_May.pdf` becomes *May 2023*) and the pages marked **Check**, then click **Save**.
+   - **.txt files:** the year and label are filled in from the file name. Check them and click **Upload**.
    - **No file?** Click **No PDF? Paste the question text instead**.
 3. **Check the questions.** In **Uploaded papers**, open a paper and fix anything the reader got wrong.
 4. **Add the syllabus** in the **Syllabus** tab. This has the biggest effect on accuracy (see [Writing a good syllabus](#writing-a-good-syllabus)).
@@ -391,7 +393,7 @@ Don't want to type it? The **Syllabus** tab has a prompt you can copy into an AI
 PDF / photo / pasted text
    │  PyMuPDF reads the text layer; RapidOCR (Tesseract as fallback) reads photos and scans
    ▼
-Page grouping          photos sorted into papers by header, numbering and style
+Page grouping          photos and PDF pages split into papers by header, numbering and style
    ▼
 Question splitter      Q1 / 1. / 1(a) / (i) / PART A / [10] / (5 Marks) / CO2 L3 …
    ▼

@@ -12,10 +12,11 @@ import {
 } from '../batchStore'
 
 /**
- * A pile of phone photos -> one or more papers.
- * 1. read every photo (OCR) with visible progress,
- * 2. ask the server which photos belong together (exam header = new paper,
- *    numbering continues a paper, repeat shots skipped),
+ * A pile of phone photos, or PDFs that may hold several exams -> papers.
+ * 1. read every photo / PDF page (OCR where needed) with visible progress,
+ * 2. ask the server which pages belong together (exam header = new paper,
+ *    numbering continues a paper, repeat shots skipped; a PDF keeps its page
+ *    order and is only cut where a new exam starts),
  * 3. let the user check and fix that with thumbnails, then save each paper.
  *
  * The state lives in batchStore, so leaving this screen mid-way loses nothing.
@@ -26,6 +27,8 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
   const liveDrafts = useMemo(() => (drafts ?? []).filter((d) => d.pages.length > 0 || !d.status), [drafts])
   if (!batch) return null
   const { photos, skipped, phase, error } = batch
+  const noun = photos.length && photos.every((p) => !p.pdf) ? 'photo' : 'page'
+  const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`
   const readCount = photos.filter((p) => p.status === 'read' || p.status === 'error').length
   const toSave = (drafts ?? []).filter((d) => d.pages.length > 0 && d.status !== 'saved')
   const missingYear = toSave.some((d) => !/^\d{4}$/.test(d.year))
@@ -34,8 +37,24 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
   const edit = (key: number, patch: Parameters<typeof editDraft>[2]) => editDraft(subjectId, key, patch)
   const saveAll = () => saveBatch(subjectId, onSaved)
   const onClose = () => {
-    if (phase !== 'done' && !window.confirm("Discard these photos? Papers you haven't saved will be lost.")) return
+    if (phase !== 'done' && !window.confirm(`Discard these ${noun}s? Papers you haven't saved will be lost.`)) return
     closeBatch(subjectId)
+  }
+
+  if (phase === 'opening') {
+    return (
+      <div className="batch">
+        <div className="batch-head">
+          <div>
+            <h3>Opening {batch.opening || 'the PDF'}…</h3>
+            <p className="muted small">Making a preview of each page, so you can check which exam each one belongs to.</p>
+          </div>
+        </div>
+        <div className="progress">
+          <div className="progress-fill indeterminate" />
+        </div>
+      </div>
+    )
   }
 
   if (phase === 'reading') {
@@ -44,11 +63,11 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
         <div className="batch-head">
           <div>
             <h3>
-              Reading photo {Math.min(readCount + 1, photos.length)} of {photos.length}…
+              Reading {noun} {Math.min(readCount + 1, photos.length)} of {photos.length}…
             </h3>
             <p className="muted small">
-              Each photo takes a few seconds. You can switch to other sections meanwhile; reading carries on and nothing is
-              saved until you confirm.
+              Photos and scanned pages take a few seconds each. You can switch to other sections meanwhile; reading carries on
+              and nothing is saved until you confirm.
             </p>
           </div>
         </div>
@@ -58,9 +77,9 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
         <div className="thumb-strip">
           {photos.map((p, i) => (
             <div key={i} className={`thumb small ${p.status}`}>
-              <img src={p.url} alt={`Photo ${i + 1}`} />
-              <span className="thumb-n" title={`Photo ${i + 1}`}>
-                {i + 1}
+              <img src={p.url} alt={tileName(p, i)} />
+              <span className="thumb-n" title={tileName(p, i)}>
+                {p.pdf ? p.pdf.page + 1 : i + 1}
               </span>
             </div>
           ))}
@@ -76,12 +95,13 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
       <div className="batch-head">
         <div>
           <h3>
-            {liveDrafts.length === 1 ? 'Found 1 paper' : `Found ${liveDrafts.length} papers`} in {photos.length} photo
-            {photos.length === 1 ? '' : 's'}
+            {liveDrafts.length === 1 ? 'Found 1 paper' : `Found ${liveDrafts.length} papers`} in {plural(photos.length)}
           </h3>
           <p className="muted small">
-            A photo with an exam header starts a paper; the others join the paper whose question numbers they continue. Check the
-            year and the photos marked <span className="badge due">Check</span>, then save.
+            A page with an exam header starts a paper. A PDF whose pages are in order is split wherever a new exam begins;
+            photos and jumbled scans join the paper whose question numbers they continue. Check the year and the pages
+            marked{' '}
+            <span className="badge due">Check</span>, then save.
           </p>
         </div>
         {phase !== 'saving' && (
@@ -121,7 +141,7 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
             {d.status && <span className={`status ${d.status === 'saved' ? 'done' : d.status}`}>{d.status === 'saving' ? 'Saving…' : d.message}</span>}
           </div>
           {d.pages.length === 0 ? (
-            <p className="muted small">No photos left in this paper; it won't be saved.</p>
+            <p className="muted small">No {noun}s left in this paper; it won't be saved.</p>
           ) : (
             <div className="thumb-grid">
               {d.pages.map((photo, pos) => (
@@ -145,7 +165,7 @@ export default function PhotoBatch({ subjectId, onSaved }: { subjectId: number; 
         <div className="batch-paper skipped">
           <div className="batch-paper-head">
             <span className="paper-n">Not used</span>
-            <span className="muted small">Repeat shots and unreadable photos. Move one into a paper if it's needed.</span>
+            <span className="muted small">Repeat shots and unreadable pages. Move one into a paper if it's needed.</span>
           </div>
           <div className="thumb-grid">
             {skipped.map((photo) => (
@@ -207,10 +227,13 @@ function PhotoTile({
   return (
     <div className={`thumb ${skipped ? 'is-skipped' : ''}`}>
       <a href={photo.url} target="_blank" rel="noreferrer" title="Open full size">
-        <img src={photo.url} alt={`Photo ${index + 1}`} />
+        <img src={photo.url} alt={tileName(photo, index)} />
       </a>
-      <span className="thumb-n" title="Its place in the order you uploaded the photos">
-        Photo {index + 1}
+      <span
+        className="thumb-n"
+        title={photo.pdf ? `Page ${photo.pdf.page + 1} of ${photo.pdf.pages} in ${photo.name}` : 'Its place in the order you uploaded the photos'}
+      >
+        {tileName(photo, index)}
       </span>
       <div className="thumb-body">
         <div className="thumb-tags">
@@ -240,7 +263,7 @@ function PhotoTile({
             value=""
             disabled={disabled || photo.status === 'error'}
             onChange={(e) => onMove(Number(e.target.value))}
-            aria-label="Move photo"
+            aria-label="Move page"
           >
             <option value="" disabled>
               Move to…
@@ -257,4 +280,10 @@ function PhotoTile({
       </div>
     </div>
   )
+}
+
+function tileName(photo: Photo, index: number): string {
+  if (!photo.pdf) return `Photo ${index + 1}`
+  const name = photo.name.replace(/\.pdf$/i, '')
+  return `p${photo.pdf.page + 1} · ${name.length > 14 ? `${name.slice(0, 13)}…` : name}`
 }

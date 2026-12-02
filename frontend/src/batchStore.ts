@@ -1,16 +1,22 @@
-// Photo batches live here, outside any component, so switching sections (or
-// subjects) doesn't throw away photos that are being read or reviewed.
-// Reading carries on in the background; the Papers screen just shows the state.
+// Batches of photos and PDF pages live here, outside any component, so
+// switching sections (or subjects) doesn't throw away pages that are being
+// read or reviewed. Reading carries on in the background; the Papers screen
+// just shows the state.
 // Everything is in memory: a page reload still loses an unsaved batch, so the
 // app warns before the tab is closed or reloaded (see App.tsx).
+//
+// A PDF may hold one exam or several. Each of its pages becomes an entry
+// here, like a photo, and the server cuts the PDF where a new exam starts.
 
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
 import type { PageInfo, PageRead } from './types'
 
 export interface Photo {
-  file: File
-  url: string
+  name: string // file name; for a PDF page, the PDF's name
+  url: string // the photo, or a preview of the PDF page
+  file?: File // photos only
+  pdf?: { token: string; page: number; pages: number } // PDF pages only (page is 0-based)
   status: 'waiting' | 'reading' | 'read' | 'error'
   read?: PageRead
   info?: PageInfo
@@ -32,9 +38,32 @@ export interface Batch {
   photos: Photo[]
   drafts: Draft[] | null
   skipped: number[]
-  phase: 'reading' | 'review' | 'saving' | 'done'
+  phase: 'opening' | 'reading' | 'review' | 'saving' | 'done'
+  opening: string // the PDF being opened
   error: string
   nextKey: number
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const IMAGE_RE = /\.(png|jpe?g|webp|tiff?|bmp|heic)$/i
+
+export const isImage = (f: File) => IMAGE_RE.test(f.name) || f.type.startsWith('image/')
+export const isPdf = (f: File) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'
+
+// "OS_May_2023_endsem.pdf" -> year 2023, label "May 2023".
+// Dates that cameras and WhatsApp put in file names ("WhatsApp Image 2026-11-27",
+// "IMG_20261127_101500") are when the photo was taken, not the exam year, so
+// they are removed before guessing.
+export function guessFromName(name: string): { year: string; label: string } {
+  const cleaned = name
+    .replace(/(19|20)\d{2}[-_.](0?[1-9]|1[0-2])[-_.]\d{1,2}/g, ' ')
+    .replace(/(19|20)\d{2}(0[1-9]|1[0-2])\d{2}([_-]?\d{4,6})?/g, ' ')
+    .replace(/whatsapp|img|image|photo|scan|screenshot/gi, ' ')
+  const year = cleaned.match(/(19|20)\d{2}/)?.[0] ?? ''
+  const lower = cleaned.toLowerCase()
+  const month = MONTHS.find((m) => new RegExp(`(^|[^a-z])${m}`).test(lower))
+  const label = month && year ? `${month[0].toUpperCase()}${month.slice(1)} ${year}` : year
+  return { year, label }
 }
 
 const batches = new Map<number, Batch>()
@@ -78,33 +107,80 @@ export function closeBatch(subjectId: number) {
   emit()
 }
 
+/** Start reading photos and PDFs (in the order given) as one batch. */
 export function startBatch(subjectId: number, files: File[]) {
   closeBatch(subjectId)
   const id = Date.now()
+  const hasPdf = files.some(isPdf)
   batches.set(subjectId, {
     id,
     subjectId,
-    photos: files.map((file) => ({ file, url: URL.createObjectURL(file), status: 'waiting' })),
+    photos: hasPdf ? [] : files.map((file) => ({ file, name: file.name, url: URL.createObjectURL(file), status: 'waiting' })),
     drafts: null,
     skipped: [],
-    phase: 'reading',
+    phase: hasPdf ? 'opening' : 'reading',
+    opening: '',
     error: '',
     nextKey: 1,
   })
   emit()
-  void read(subjectId, id, files)
+  void run(subjectId, id, files, hasPdf)
 }
 
-async function read(subjectId: number, id: number, files: File[]) {
+async function dataUrlToObjectUrl(src: string): Promise<string> {
+  // A data: URL can't be opened in a new tab, so previews become blob: URLs.
+  const blob = await (await fetch(src)).blob()
+  return URL.createObjectURL(blob)
+}
+
+async function run(subjectId: number, id: number, files: File[], hasPdf: boolean) {
+  const alive = () => batches.get(subjectId)?.id === id
+  if (hasPdf) {
+    // Each PDF becomes one entry per page, in place, keeping the files' order.
+    const photos: Photo[] = []
+    const problems: string[] = []
+    for (const file of files) {
+      if (!alive()) return
+      if (!isPdf(file)) {
+        photos.push({ file, name: file.name, url: URL.createObjectURL(file), status: 'waiting' })
+        continue
+      }
+      update(subjectId, id, (b) => ({ ...b, opening: file.name }))
+      try {
+        const opened = await api.openPdf(subjectId, file)
+        const urls = await Promise.all(opened.pages.map(dataUrlToObjectUrl))
+        urls.forEach((url, page) =>
+          photos.push({ name: file.name, url, pdf: { token: opened.token, page, pages: urls.length }, status: 'waiting' }),
+        )
+      } catch (e) {
+        problems.push((e as Error).message)
+      }
+    }
+    if (!alive()) {
+      photos.forEach((p) => URL.revokeObjectURL(p.url))
+      return
+    }
+    update(subjectId, id, (b) => ({ ...b, photos, phase: 'reading', opening: '', error: problems.join(' ') }))
+    if (!photos.length) {
+      update(subjectId, id, (b) => ({ ...b, drafts: [], phase: 'review' }))
+      return
+    }
+  }
+  await read(subjectId, id)
+}
+
+async function read(subjectId: number, id: number) {
   const setPhoto = (i: number, patch: Partial<Photo>) =>
     update(subjectId, id, (b) => ({ ...b, photos: b.photos.map((p, j) => (j === i ? { ...p, ...patch } : p)) }))
 
+  const photos = batches.get(subjectId)!.photos
   const reads: (PageRead | null)[] = []
-  for (let i = 0; i < files.length; i++) {
+  for (let i = 0; i < photos.length; i++) {
     if (batches.get(subjectId)?.id !== id) return // cancelled
     setPhoto(i, { status: 'reading' })
+    const p = photos[i]
     try {
-      const r = await api.readPage(subjectId, files[i])
+      const r = p.pdf ? await api.readPdfPage(subjectId, p.pdf.token, p.pdf.page) : await api.readPage(subjectId, p.file!)
       reads.push(r)
       setPhoto(i, { status: 'read', read: r })
     } catch (e) {
@@ -119,24 +195,33 @@ async function read(subjectId: number, id: number, files: File[]) {
       ...b,
       drafts: [],
       phase: 'review',
-      error: 'None of the photos could be read. Try sharper, well-lit photos, one page per photo.',
+      error: 'None of the pages could be read. For photos, try sharper, well-lit shots, one page per photo.',
     }))
     return
   }
   try {
-    const g = await api.groupPages(ok.map((i) => reads[i]!.text))
+    const g = await api.groupPages(
+      ok.map((i) => reads[i]!.text),
+      ok.map((i) => photos[i].pdf?.token ?? null),
+    )
     const toPhoto = (k: number) => ok[k]
     update(subjectId, id, (b) => {
       let key = b.nextKey
       return {
         ...b,
         photos: b.photos.map((p, i) => ({ ...p, info: ok.includes(i) ? g.pages[ok.indexOf(i)] : undefined })),
-        drafts: g.groups.map((grp) => ({
-          key: key++,
-          label: grp.label,
-          year: grp.year ? String(grp.year) : '',
-          pages: grp.pages.map(toPhoto),
-        })),
+        drafts: g.groups.map((grp) => {
+          const pages = grp.pages.map(toPhoto)
+          // No exam header to go by: a PDF's file name often has the year ("OS_May_2023.pdf").
+          const names = new Set(pages.map((i) => b.photos[i].name))
+          const fromName = names.size === 1 && b.photos[pages[0]].pdf ? guessFromName([...names][0]) : { year: '', label: '' }
+          return {
+            key: key++,
+            label: grp.label || fromName.label,
+            year: grp.year ? String(grp.year) : fromName.year,
+            pages,
+          }
+        }),
         skipped: [
           ...g.pages.filter((p) => p.duplicate_of !== null).map((p) => toPhoto(p.index)),
           ...reads.map((_, i) => (ok.includes(i) ? -1 : i)).filter((i) => i >= 0),
@@ -211,7 +296,8 @@ export async function saveBatch(subjectId: number, onSaved: () => Promise<void>)
         year: Number(d.year),
         label: d.label.trim() || d.year,
         texts: d.pages.map((i) => photos[i].read!.text),
-        filenames: d.pages.map((i) => photos[i].file.name),
+        // A PDF's pages all share its name; list it once.
+        filenames: [...new Set(d.pages.map((i) => photos[i].name))],
         ocr_used: d.pages.some((i) => photos[i].read?.ocr_used),
         // Diagrams cut out of these photos; the server attaches each to its question.
         figures: Object.fromEntries(d.pages.flatMap((i) => (photos[i].read?.figures ?? []).map((f) => [f.id, f.src]))),
