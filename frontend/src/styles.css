@@ -279,6 +279,7 @@ code {
 }
 .side-search {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 0.4rem;
   margin: 0.25rem 0 0.5rem;
@@ -289,6 +290,9 @@ code {
   background: var(--bg-2);
 }
 .side-search input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
   border: none;
   background: transparent;
   padding: 0.45rem 0;
