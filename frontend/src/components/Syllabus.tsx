@@ -116,12 +116,17 @@ export default function Syllabus({
           <div>
             <h3>Too lazy to write it? Let an AI do it</h3>
             <p className="muted small">
-              Open{' '}
+              Attach your syllabus PDF and lecture slides (PDFs or PPTs) to{' '}
+              <a href="https://chatgpt.com/" target="_blank" rel="noreferrer">
+                ChatGPT
+              </a>{' '}
+              if you have 10 files or fewer, or to another AI chat you use, and send this prompt with them. Too many files for
+              those? Use{' '}
               <a href="https://notebooklm.google.com/" target="_blank" rel="noreferrer">
                 NotebookLM
               </a>{' '}
-              (free, from Google; it takes up to 50 files at once), create a notebook, add your syllabus PDF and lecture slides
-              (PDFs or PPTs), and send this prompt in its chat. Paste its reply into the box below, check it, and save.
+              (free, from Google; it takes up to 50 files): create a notebook, add the files, and send the prompt in its chat.
+              Paste the reply into the box below, check it, and save.
             </p>
           </div>
           <div className="ai-syllabus-actions">

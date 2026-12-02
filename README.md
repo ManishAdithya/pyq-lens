@@ -370,7 +370,7 @@ Deadlocks: banker's algorithm, safe state, deadlock avoidance, deadlock detectio
 
 Use the words your papers actually use as keywords. Without a syllabus, topics are found automatically, but their names are just keywords (for example "deadlock, banker algorithm").
 
-Don't want to type it? The **Syllabus** tab has a prompt you can copy into an AI (such as NotebookLM, with your syllabus PDF) to write it in this format. Check its answer before saving: an AI can miss topics or invent ones that aren't in your course.
+Don't want to type it? The **Syllabus** tab has a prompt you can copy into an AI along with your syllabus PDF and slides: ChatGPT if you have 10 files or fewer, or another AI chat you use, and NotebookLM (up to 50 files) only if none of those will take them all to write it in this format. Check its answer before saving: an AI can miss topics or invent ones that aren't in your course.
 
 ---
 
